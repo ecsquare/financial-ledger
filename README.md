@@ -1,27 +1,75 @@
+<div align="center">
+
 # Financial Ledger
 
-A personal income and expense tracker that runs on your own computer. Your entries are saved
-in a local file, `ledger.db`, and never leave your machine.
+**Track your income and spending in a desktop app that keeps everything on your own computer.**
+
+[![Check](https://github.com/ecsquare/financial-ledger/actions/workflows/check.yml/badge.svg?branch=develop)](https://github.com/ecsquare/financial-ledger/actions/workflows/check.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-7B1E3A)](LICENSE)
+
+[Features](#features) · [Get started](#get-started) · [Shortcuts](#keyboard-shortcuts) · [Your data](#your-data) · [Contributing](#contributing)
+
+<img src="docs/images/demo.gif" alt="Showing the hidden amounts, adding a grocery expense, then opening the spending chart and the recurring entries" width="850">
+
+</div>
+
+There is no account, no cloud and nothing to install beyond Python. All names and amounts
+in the pictures are made up.
 
 ## Features
 
-- Record income and expenses, and browse them by month or all time
-- Running balance and monthly totals
-- Entries that repeat every month, such as rent or salary
-- Spending chart by category
-- Search and CSV export
-- Amounts hidden until you choose to show them
+### See where you stand
 
-## Run it
+<img src="docs/images/transactions.png" alt="December's transactions with a running balance, and totals for money in, money out, left over and total balance" width="850">
 
-You need Python 3 with Tk 9. It is developed on Python 3.14, and there is nothing else to install.
-To see your Tk version:
+- **Totals at a glance:** money in, money out, what's left over, and your total balance.
+- **Running balance:** every row shows your balance after that entry.
+- **Month by month:** step through months with the arrows, or tick **Show all time**.
+- **Search:** filter by description, category, payment method or note. The totals and chart follow.
+
+### Add and edit quickly
+
+- **One short form:** choose Expense or Income, type an amount and press Enter.
+- **Your own categories:** pick one of 16, or type a new one and it is offered next time.
+- **Easy corrections:** click a row to edit or delete it. Deleting asks you to confirm first.
+
+### Understand your spending
+
+<img src="docs/images/spending.png" alt="Bar chart of spending by category, with the amount and percentage for each" width="850">
+
+The **Spending** tab ranks your categories from largest to smallest, with the amount and share
+of each.
+
+### Automate monthly entries
+
+<img src="docs/images/recurring.png" alt="Recurring salary, rent, music streaming and electricity entries, with the next date for each" width="850">
+
+- **Set it once:** tick **Repeat every month** when you save something like rent or salary.
+- **Catches up by itself:** entries that came due while the app was closed are added when you open it.
+- **Handles short months:** an entry on the 31st moves to the last day of a shorter month.
+- **Stop at any time:** entries already added stay in your ledger.
+
+### Keep it private
+
+<img src="docs/images/private.png" alt="The app as it opens, with totals shown as dots and the transaction list covered" width="850">
+
+Amounts and entries are hidden each time the app opens. Click **Show** when you're ready, and
+**Hide** when someone walks by.
+
+### Take your data with you
+
+**Export CSV** saves the entries you're viewing to a file that opens in Excel, Numbers or
+Google Sheets.
+
+## Get started
+
+You need **Python 3 with Tk 9**. The app is developed on Python 3.14 on macOS. Check your Tk version:
 
 ```sh
 python3 -c "import tkinter; print(tkinter.TkVersion)"
 ```
 
-Then start the app:
+Then download and start the app:
 
 ```sh
 git clone https://github.com/ecsquare/financial-ledger.git
@@ -31,22 +79,40 @@ python3 ledger.py
 
 On macOS you can also double-click `Financial Ledger.command`.
 
+## Keyboard shortcuts
+
+| Action | macOS | Windows / Linux |
+|---|---|---|
+| Save the entry | `Enter` | `Enter` |
+| Cancel editing | `Esc` | `Esc` |
+| New entry | `⌘N` | `Ctrl+N` |
+| Search | `⌘F` | `Ctrl+F` |
+| Hide or show amounts | `⌘L` | `Ctrl+L` |
+| Delete the selected rows | `Delete` | `Delete` or `Backspace` |
+
 ## Your data
 
-`ledger.db` is created next to `ledger.py` the first time you run the app. To back up your
-ledger, close the app and copy that file. It is not encrypted, and git ignores it.
+Everything is saved in `ledger.db`, next to `ledger.py`. The app makes no network connections.
 
-## Files
+- **Back up:** close the app and copy `ledger.db` somewhere safe.
+- **Not encrypted:** hiding amounts only covers the screen. Anyone who can open the file can read it.
+- **Kept out of git:** `ledger.db` and CSV exports are ignored, so they aren't committed by accident.
+
+## Project files
 
 | File | Purpose |
 |---|---|
-| `ledger.py` | The app: data, window and self-check |
+| `ledger.py` | The whole app, including its self-check (`python3 ledger.py --test`) |
 | `Financial Ledger.command` | macOS launcher |
-| `ledger.html` | Browser interface, not connected to the app at the moment |
+| `ledger.html` | A browser interface that isn't connected to the app at the moment |
+| `docs/images/` | Pictures used on this page |
 
-## Project
+## Contributing
 
-- [Contributing](CONTRIBUTING.md): branches, workflow and guidelines
-- [Releasing](RELEASING.md): how versions are published
-- [Changelog](CHANGELOG.md)
-- [License](LICENSE): MIT
+Bug reports, ideas and pull requests are welcome. Start with the
+[contributing guide](CONTRIBUTING.md). See also the [changelog](CHANGELOG.md) and the
+[release guide](RELEASING.md).
+
+## License
+
+[MIT](LICENSE)
