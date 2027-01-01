@@ -61,6 +61,17 @@ Amounts and entries are hidden each time the app opens. Click **Show** when you'
 **Export CSV** saves the entries you're viewing to a file that opens in Excel, Numbers or
 Google Sheets.
 
+### Start over
+
+**Reset…**, below the transaction list, clears the ledger so you can begin again from zero:
+
+1. Choose where to save a CSV of every entry. If you cancel, nothing is erased.
+2. Confirm how many entries and monthly repeats will be erased.
+3. The app keeps a full backup, `ledger-backup-<date>-<time>.db`, then clears everything.
+
+To undo a reset, close the app, move the current `ledger.db` somewhere safe and rename the
+backup to `ledger.db`. To remove your old data for good, delete both the backup and the CSV.
+
 ## Get started
 
 You need **Python 3 with Tk 9**. The app is developed on Python 3.14 on macOS. Check your Tk version:

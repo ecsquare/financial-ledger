@@ -2,6 +2,7 @@
 
 Everything uses an in-memory or temporary database, never your ledger.db.
 """
+import csv
 import datetime as dt
 import sqlite3
 import tempfile
@@ -18,7 +19,7 @@ class Parsing(unittest.TestCase):
                 self.assertEqual(ledger.parse_amount(text), cents)
 
     def test_bad_amounts_are_rejected(self):
-        for text in ("", "abc", "0", "-5"):
+        for text in ("", "abc", "0", "-5", "0.001", "NaN", "Infinity"):
             with self.subTest(text), self.assertRaises(ValueError):
                 ledger.parse_amount(text)
 
@@ -62,7 +63,7 @@ class Entries(Database):
         self.assertEqual((row[2], row[3]), ("(no description)", "Other"))
 
     def test_invalid_entry_saves_nothing(self):
-        for bad in ({"date": "nope"}, {"amount": "abc"}, {"kind": "Transfer"}):
+        for bad in ({"date": "nope"}, {"amount": "abc"}, {"amount": "0.001"}, {"kind": "Transfer"}):
             with self.subTest(bad), self.assertRaises(ValueError):
                 self.add(repeat=True, **bad)
         self.assertEqual(self.dates(), [])
@@ -137,6 +138,53 @@ class Repeats(Database):
     def test_normal_entries_do_not_repeat(self):
         self.add("2026-01-01")
         self.assertEqual(ledger.post_due(self.db, dt.date(2027, 1, 1)), 0)
+
+
+class ExportAndReset(Database):
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.add("2026-11-30", "100", "Income", description='Café, "bonus"')
+        self.add("2026-12-05", "30.5", repeat=True)
+
+    def count(self, db, table):
+        return db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+    def test_csv_has_every_row_and_keeps_special_characters(self):
+        path = self.folder / "out.csv"
+        ledger.write_csv(path, ledger.rows_with_balance(self.db))
+        with open(path, newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual([(r["Description"], r["Type"], r["Amount"], r["Balance"]) for r in rows],
+                         [('Café, "bonus"', "Income", "100.00", "100.00"),
+                          ("Shop", "Expense", "30.50", "69.50")])
+
+    def test_reset_clears_everything_and_backs_it_up(self):
+        before = ledger.rows_with_balance(self.db)
+        backup = self.folder / "backup.db"
+        ledger.reset(self.db, backup)
+        self.assertEqual((self.count(self.db, "tx"), self.count(self.db, "rule")), (0, 0))
+        saved = ledger.connect(backup)
+        self.addCleanup(saved.close)
+        self.assertEqual(ledger.rows_with_balance(saved), before)
+        self.assertEqual(self.count(saved, "rule"), 1)
+
+    def test_ledger_works_after_reset(self):
+        ledger.reset(self.db, self.folder / "backup.db")
+        self.assertEqual(ledger.post_due(self.db, dt.date(2028, 1, 1)), 0)  # no repeats come back
+        self.add("2027-01-02", "5", "Income")
+        self.assertEqual(ledger.rows_with_balance(self.db)[-1][8], 500)
+
+    def test_nothing_is_erased_if_the_backup_fails(self):
+        existing = self.folder / "backup.db"
+        existing.write_text("older backup")
+        for path in (existing, self.folder / "missing" / "backup.db"):
+            with self.subTest(path.name), self.assertRaises(OSError):
+                ledger.reset(self.db, path)
+        self.assertEqual((self.count(self.db, "tx"), self.count(self.db, "rule")), (2, 1))
+        self.assertEqual(existing.read_text(), "older backup")
 
 
 if __name__ == "__main__":

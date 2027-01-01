@@ -1,8 +1,10 @@
 """Storage and calculations. No window code here, so all of it can be tested."""
 import calendar
+import csv
 import datetime as dt
 import sqlite3
 from decimal import Decimal, InvalidOperation
+from contextlib import closing
 from pathlib import Path
 
 DB_PATH = Path(__file__).parent.parent / "ledger.db"  # the project folder
@@ -52,11 +54,14 @@ def parse_amount(text):
     """'1,234.50' -> 123450 cents. Raises ValueError on bad or non-positive input."""
     try:
         d = Decimal(text.replace(",", "").strip())
+        if not d.is_finite():  # Decimal accepts "NaN" and "Infinity"
+            raise InvalidOperation
+        cents = int((d * 100).quantize(Decimal("1")))
     except InvalidOperation:
         raise ValueError("Amount must be a number, e.g. 42.50")
-    if d <= 0:
+    if cents <= 0:  # checked after rounding, so 0.001 is rejected too
         raise ValueError("Amount must be greater than zero")
-    return int((d * 100).quantize(Decimal("1")))
+    return cents
 
 
 def parse_date(text):
@@ -140,3 +145,24 @@ def category_totals(rows):
     for r in rows:
         t[(r[5], r[3])] = t.get((r[5], r[3]), 0) + r[6]
     return t
+
+
+def write_csv(path, rows):
+    """Write rows from rows_with_balance to a CSV file."""
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["Date", "Description", "Category", "Method", "Type", "Amount", "Notes", "Balance"])
+        for r in rows:
+            w.writerow([r[1], r[2], r[3], r[4], r[5], f"{r[6] / 100:.2f}", r[7], f"{r[8] / 100:.2f}"])
+
+
+def reset(db, backup_path):
+    """Copy the whole ledger to backup_path, then erase every entry and repeat.
+    If the backup can't be made this raises, and nothing is erased."""
+    open(backup_path, "x").close()  # never overwrite an earlier backup
+    with closing(sqlite3.connect(backup_path)) as copy:
+        db.backup(copy)
+    with db:  # both tables are cleared, or neither
+        db.execute("DELETE FROM tx")
+        db.execute("DELETE FROM rule")
+    db.execute("VACUUM")  # deleted rows otherwise stay readable inside the file

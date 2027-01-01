@@ -6,4 +6,5 @@
 - Monthly repeating entries.
 - Spending chart by category.
 - CSV export.
+- Reset: save everything to CSV, keep a backup, then start from zero.
 - Amounts hidden until you choose to show them.

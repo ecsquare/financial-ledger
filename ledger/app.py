@@ -1,11 +1,11 @@
 """The desktop window."""
 import calendar
-import csv
 import datetime as dt
+import sqlite3
 from pathlib import Path
 
-from .data import (CAT_ICONS, CATEGORIES, METHODS, category_totals, connect, delete, money,
-                   parse_date, post_due, rows_with_balance, save)
+from .data import (CAT_ICONS, CATEGORIES, DB_PATH, METHODS, category_totals, connect, delete, money,
+                   parse_date, post_due, reset, rows_with_balance, save, write_csv)
 
 
 def run_app():
@@ -152,12 +152,44 @@ def run_app():
                                             initialfile=f"ledger-{month_key()}.csv")
         if not path:
             return
-        with open(path, "w", newline="") as fh:
-            w = csv.writer(fh)
-            w.writerow(["Date", "Description", "Category", "Method", "Type", "Amount", "Notes", "Balance"])
-            for r in rows_with_balance(db, month_key(), search_var.get()):
-                w.writerow([r[1], r[2], r[3], r[4], r[5], f"{r[6] / 100:.2f}", r[7], f"{r[8] / 100:.2f}"])
+        try:
+            write_csv(path, rows_with_balance(db, month_key(), search_var.get()))
+        except OSError as e:
+            messagebox.showerror("Export failed", f"The file could not be saved.\n\n{e}", parent=root)
+            return
         flash(f"Exported to {Path(path).name}", GREEN)
+
+    def reset_ledger():
+        entries = rows_with_balance(db)  # everything, whatever month or search is showing
+        repeats = db.execute("SELECT count(*) FROM rule").fetchone()[0]
+        if not entries and not repeats:
+            flash("The ledger is already empty", MUTED)
+            return
+        now = dt.datetime.now()
+        path = filedialog.asksaveasfilename(parent=root, title="Save all your entries before resetting",
+                                            defaultextension=".csv", initialfile=f"ledger-all-{now:%Y-%m-%d}.csv")
+        if not path:
+            return
+        backup = DB_PATH.with_name(f"ledger-backup-{now:%Y-%m-%d-%H%M%S}.db")
+        try:
+            write_csv(path, entries)
+            if not messagebox.askyesno(
+                    "Reset ledger", f"Your entries were saved to {Path(path).name}.\n\n"
+                    f"Erase all {len(entries)} entries and {repeats} monthly repeats, and start from zero?\n\n"
+                    f"A backup will be kept in the app folder as {backup.name}.",
+                    icon="warning", default="no", parent=root):
+                flash("Nothing was erased. Your CSV was saved.", MUTED)
+                return
+            reset(db, backup)
+        except (OSError, sqlite3.Error) as e:
+            messagebox.showerror("Reset failed", f"The reset did not finish.\n\n{e}", parent=root)
+            return
+        all_time.set(False)
+        view.update(year=now.year, month=now.month)
+        search_var.set("")
+        reset_form()
+        refresh()
+        flash("Ledger reset. You're starting from zero.", GREEN)
 
     ttk.Button(top, text="Export CSV", command=export_csv).pack(side="right")
     search_entry = ttk.Entry(top, textvariable=search_var, width=24, style="Search.TEntry")
@@ -309,6 +341,11 @@ def run_app():
     for key, title, w, anchor in cols:
         tree.heading(key, text=title, anchor=anchor)
         tree.column(key, width=w, minwidth=60, anchor=anchor, stretch=key in ("description", "notes"))
+    lbar = ttk.Frame(lf, padding=(10, 8))
+    lbar.pack(side="bottom", fill="x")
+    ttk.Label(lbar, text="Starting over? Reset saves a CSV first, then clears the ledger.",
+              foreground=MUTED, font=(FONT, 11)).pack(side="left")
+    ttk.Button(lbar, text="Reset…", style="Danger.TButton", command=reset_ledger).pack(side="right")
     sb = ttk.Scrollbar(lf, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=sb.set)
     tree.pack(side="left", fill="both", expand=True)
