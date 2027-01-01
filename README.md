@@ -20,9 +20,12 @@ in the pictures are made up.
 
 ### See where you stand
 
-<img src="docs/images/transactions.png" alt="December's transactions with a running balance, and totals for money in, money out, left over and total balance" width="850">
+<img src="docs/images/transactions.png" alt="December's transactions with a running balance, and totals for money in, money out, left over and today's balance" width="850">
 
-- **Totals at a glance:** money in, money out, what's left over, and your total balance.
+- **Totals at a glance:** money in, money out, what's left over, and your balance today.
+- **Always as of today:** entries with a later date are listed in grey and only count once their day comes.
+- **Your currency:** Tunisian dinar by default, exact to the millime. Choose another one below the list.
+  This changes how amounts are shown and doesn't convert them.
 - **Running balance:** every row shows your balance after that entry.
 - **Month by month:** step through months with the arrows, or tick **Show all time**.
 - **Search:** filter by description, category, payment method or note. The totals and chart follow.
@@ -114,6 +117,8 @@ On macOS you can also double-click `Financial Ledger.command`.
 
 Everything is saved in `ledger.db`, in the project folder. The app makes no network connections.
 
+- **Older ledgers:** files from before three-decimal amounts are converted when you open them. A copy is
+  saved first as `ledger-before-millimes-<date>-<time>.db`.
 - **Back up:** close the app and copy `ledger.db` somewhere safe.
 - **Not encrypted:** hiding amounts only covers the screen. Anyone who can open the file can read it.
 - **Kept out of git:** `ledger.db` and CSV exports are ignored, so they aren't committed by accident.
@@ -123,7 +128,8 @@ Everything is saved in `ledger.db`, in the project folder. The app makes no netw
 | File | Purpose |
 |---|---|
 | `ledger/app.py` | The window |
-| `ledger/data.py` | Database and calculations |
+| `ledger/calc.py` | Day-based calculations: balances, totals and time series |
+| `ledger/data.py` | Database, currency, CSV and reset |
 | `tests/` | Tests (`python3 -m unittest -v`) |
 | `Financial Ledger.command` | macOS launcher |
 | `prototypes/ledger.html` | A browser interface that isn't connected to the app at the moment |

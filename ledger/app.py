@@ -4,8 +4,9 @@ import datetime as dt
 import sqlite3
 from pathlib import Path
 
-from .data import (CAT_ICONS, CATEGORIES, DB_PATH, METHODS, category_totals, connect, delete, money,
-                   monthly_totals, parse_date, post_due, reset, rows_with_balance, save, write_csv)
+from .calc import balance_on, category_totals, monthly_totals, rows_with_balance, up_to
+from .data import (CAT_ICONS, CATEGORIES, CURRENCIES, DB_PATH, METHODS, connect, delete, get_currency,
+                   money, parse_date, plain, post_due, reset, save, set_currency, write_csv)
 
 
 def run_app():
@@ -21,6 +22,15 @@ def run_app():
     GREEN, RED, RULE, RULE2 = "#1F7A3A", "#C4161C", "#E5E5EA", "#D1D1D6"
 
     db = connect()
+    currency = {"code": get_currency(db)}
+
+    def cash(milli):
+        return money(milli, currency["code"])
+
+    def counted_rows():
+        """What the cards and the spending chart add up: the current view, up to today."""
+        return up_to(rows_with_balance(db, month_key(), search_var.get()), dt.date.today())
+
     root = tk.Tk()
     FONT = FIG = tkfont.nametofont("TkDefaultFont").actual("family")  # the OS UI font (SF on macOS)
     MOD = "Command" if root.tk.call("tk", "windowingsystem") == "aqua" else "Control"
@@ -153,7 +163,7 @@ def run_app():
         if not path:
             return
         try:
-            write_csv(path, rows_with_balance(db, month_key(), search_var.get()))
+            write_csv(path, rows_with_balance(db, month_key(), search_var.get()), currency["code"])
         except OSError as e:
             messagebox.showerror("Export failed", f"The file could not be saved.\n\n{e}", parent=root)
             return
@@ -172,7 +182,7 @@ def run_app():
             return
         backup = DB_PATH.with_name(f"ledger-backup-{now:%Y-%m-%d-%H%M%S}.db")
         try:
-            write_csv(path, entries)
+            write_csv(path, entries, currency["code"])
             if not messagebox.askyesno(
                     "Reset ledger", f"Your entries were saved to {Path(path).name}.\n\n"
                     f"Erase all {len(entries)} entries and {repeats} monthly repeats, and start from zero?\n\n"
@@ -201,7 +211,7 @@ def run_app():
     cards.pack(fill="x")
     card_vals = {}
     for i, (key, title) in enumerate((("income", "Money in"), ("expense", "Money out"),
-                                      ("net", "Left over"), ("balance", "Total balance"))):
+                                      ("net", "Left over"), ("balance", "Balance today"))):
         c = ttk.Frame(cards, style="Card.TFrame", padding=(14, 8))
         c.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 10, 0))
         cards.columnconfigure(i, weight=1)
@@ -240,7 +250,10 @@ def run_app():
         widget.pack(fill="x", pady=(2, 8))
         return widget
 
-    amount_entry = field("Amount", ttk.Entry(form, textvariable=f["amount"], font=(FIG, 14), width=20))
+    amount_lbl = ttk.Label(form, style="Muted.TLabel")
+    amount_lbl.pack(anchor="w")
+    amount_entry = ttk.Entry(form, textvariable=f["amount"], font=(FIG, 14), width=20)
+    amount_entry.pack(fill="x", pady=(2, 8))
     desc_entry = field("What was it?", ttk.Entry(form, textvariable=f["description"]))
     cat_box = field("Category", ttk.Combobox(form, textvariable=f["category"], values=CATEGORIES))
 
@@ -310,7 +323,9 @@ def run_app():
         saved = parse_date(f["date"].get())
         if not all_time.get():  # jump to the month the entry landed in, so it's visible
             view["year"], view["month"] = int(saved[:4]), int(saved[5:7])
-        flash("✨ Saved! It will repeat every month." if repeat.get() else "✨ Saved!", GREEN)
+        flash("✨ Saved! It will repeat every month." if repeat.get()
+              else f"✨ Saved. It counts from {saved}." if saved > dt.date.today().isoformat()
+              else "✨ Saved!", GREEN)
         reset_form()
         refresh()
 
@@ -333,9 +348,9 @@ def run_app():
     tabs = ttk.Notebook(body)
     tabs.pack(side="left", fill="both", expand=True, padx=(16, 0))
 
-    cols = [("date", "Date", 100, "w"), ("description", "Description", 220, "w"),
-            ("category", "Category", 150, "w"), ("amount", "Amount", 110, "e"),
-            ("balance", "Balance", 110, "e"), ("method", "Paid with", 110, "w"), ("notes", "Notes", 140, "w")]
+    cols = [("date", "Date", 100, "w"), ("description", "Description", 180, "w"),
+            ("category", "Category", 150, "w"), ("amount", "Amount", 125, "e"),
+            ("balance", "Balance", 125, "e"), ("method", "Paid with", 110, "w"), ("notes", "Notes", 140, "w")]
     lf = ttk.Frame(tabs)
     tree = ttk.Treeview(lf, columns=[c[0] for c in cols], show="headings", selectmode="extended")
     for key, title, w, anchor in cols:
@@ -343,8 +358,19 @@ def run_app():
         tree.column(key, width=w, minwidth=60, anchor=anchor, stretch=key in ("description", "notes"))
     lbar = ttk.Frame(lf, padding=(10, 8))
     lbar.pack(side="bottom", fill="x")
-    ttk.Label(lbar, text="Starting over? Reset saves a CSV first, then clears the ledger.",
-              foreground=MUTED, font=(FONT, 11)).pack(side="left")
+    ttk.Label(lbar, text="Currency", foreground=MUTED, font=(FONT, 11)).pack(side="left")
+    cur_box = ttk.Combobox(lbar, values=list(CURRENCIES), width=5, state="readonly", style="Search.TCombobox")
+    cur_box.set(currency["code"])
+    cur_box.pack(side="left", padx=8)
+
+    def pick_currency(_):
+        set_currency(db, cur_box.get())
+        currency["code"] = cur_box.get()
+        cur_box.selection_clear()
+        refresh()
+
+    cur_box.bind("<<ComboboxSelected>>", pick_currency)
+    ttk.Label(lbar, text="Grey = upcoming, not counted yet", foreground=MUTED, font=(FONT, 11)).pack(side="left", padx=8)
     ttk.Button(lbar, text="Reset…", style="Danger.TButton", command=reset_ledger).pack(side="right")
     sb = ttk.Scrollbar(lf, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=sb.set)
@@ -352,6 +378,7 @@ def run_app():
     sb.pack(side="right", fill="y")
     tree.tag_configure("Income", foreground=GREEN)
     tree.tag_configure("Expense", foreground=RED)
+    tree.tag_configure("upcoming", foreground=MUTED)
     tree.tag_configure("stripe", background="#FAFAFC")
     empty = tk.Canvas(lf, bg=SHEET, highlightthickness=0, width=340, height=170)
     coins = [empty.create_text(150 + 20 * i, 0, text="🪙", font=(FONT, 16)) for i in range(3)]
@@ -428,11 +455,11 @@ def run_app():
         sel = tree.selection()
         if len(sel) != 1:
             return
-        r = db.execute("SELECT date,description,category,method,kind,cents,notes FROM tx WHERE id=?",
+        r = db.execute("SELECT date,description,category,method,kind,milli,notes FROM tx WHERE id=?",
                        (int(sel[0]),)).fetchone()
         for k, v in zip(("date", "description", "category", "method"), r):
             f[k].set(v)
-        f["amount"].set(f"{r[5] / 100:.2f}")
+        f["amount"].set(plain(r[5], currency["code"]))
         f["notes"].set(r[6])
         view["edit_id"] = int(sel[0])
         form_title.configure(text="Edit transaction")
@@ -463,9 +490,9 @@ def run_app():
             chart.create_text(w / 2, 80, text="No expenses in this period.", fill=MUTED, font=(FONT, 13))
             return
         total, top_v = sum(v for _, v in tot), tot[0][1]
-        chart.create_text(24, 26, anchor="w", text=f"Spending by category — {money(total)} in total",
+        chart.create_text(24, 26, anchor="w", text=f"Spending by category — {cash(total)} in total",
                           font=(FIG, 14, "bold"), fill=TEXT)
-        label_w, bar_x, bar_max = 210, 234, max(w - 234 - 160, 100)
+        label_w, bar_x, bar_max = 210, 234, max(w - 234 - 185, 100)
         palette = ["#7B1E3A", "#94354F", "#AD5269", "#C47A8B", "#D9A5B0"]
         bars = []
         for i, (cat, v) in enumerate(tot):
@@ -478,7 +505,7 @@ def run_app():
                                          fill=palette[min(i, len(palette) - 1)], outline="")
             bars.append((bar, y, full))
             chart.create_text(bar_x + bar_max + 12, y, anchor="w",
-                              text=f"{money(v)}  ({v / total:.0%})", font=(FIG, 12), fill=TEXT)
+                              text=f"{cash(v)}  ({v / total:.0%})", font=(FIG, 12), fill=TEXT)
         chart.configure(scrollregion=(0, 0, w, 80 + len(tot) * 34))
         if not animate:
             return
@@ -494,22 +521,24 @@ def run_app():
 
         grow()
 
-    chart.bind("<Configure>", lambda e: draw_chart(rows_with_balance(db, month_key(), search_var.get())))
+    chart.bind("<Configure>", lambda e: draw_chart(counted_rows()))
     tabs.bind("<<NotebookTabChanged>>", lambda e: tabs.select() == str(chart) and draw_chart(
-        rows_with_balance(db, month_key(), search_var.get()), animate=True))
+        counted_rows(), animate=True))
 
     # ---- money in vs money out, month by month ----
     LINE_IN, LINE_OUT = "#3DA866", "#B01030"  # picked to stay distinct for colour-blind readers
     SAVED, OVERSPENT = "#E3F3E9", "#F0BDC9"
-    PLOT_L, PLOT_T, PLOT_B = 76, 84, 52
+    PLOT_L, PLOT_T, PLOT_B = 88, 84, 52
     trend_data = {"months": [], "slot": 1, "y": None}
 
     def draw_trend():
         trend.delete("all")
         w, h = max(trend.winfo_width(), 400), max(trend.winfo_height(), 300)
         mk = month_key()
-        rows = rows_with_balance(db, search=search_var.get())
-        data = monthly_totals(rows) if mk == "All" else monthly_totals(rows, mk)[-12:]
+        today = dt.date.today()
+        rows = up_to(rows_with_balance(db, search=search_var.get()), today)
+        this_month = today.isoformat()[:7]
+        data = monthly_totals(rows, this_month) if mk == "All" else monthly_totals(rows, min(mk, this_month))[-12:]
         trend_data["months"] = data
         if not data:
             trend.create_text(w / 2, 80, text="No entries up to this month.", fill=MUTED, font=(FONT, 13))
@@ -522,7 +551,7 @@ def run_app():
             t = trend.create_text(x + 20, 54, anchor="w", text=label, font=(FONT, 11), fill=MUTED)
             x = trend.bbox(t)[2] + 16
 
-        top_v = max(max(i, o) for _, i, o in data) or 100
+        top_v = max(max(i, o) for _, i, o in data) or 1000
         raw = top_v / 4
         mag = 10 ** (len(str(int(raw))) - 1)
         step = next(s * mag for s in (1, 2, 2.5, 5, 10) if s * mag >= raw)
@@ -550,7 +579,7 @@ def run_app():
             y = y_of(v)
             trend.create_line(PLOT_L, y, right, y, fill=RULE2 if v == 0 else RULE)
             trend.create_text(PLOT_L - 10, y, anchor="e", fill=MUTED, font=(FONT, 11),
-                              text=f"{v / 100:,.0f}" if step >= 100 else money(v))
+                              text=cash(v).split(".")[0] if step >= 1000 and step % 1000 == 0 else cash(v))
 
         for k, color in ((2, LINE_OUT), (1, LINE_IN)):
             if len(pts) > 1:
@@ -585,8 +614,8 @@ def run_app():
             trend.create_oval(mid - 6, y - 6, mid + 6, y + 6, fill=color, outline=SHEET, width=2, tags="tip")
         left = inc - exp
         t = trend.create_text(0, 0, anchor="nw", font=(FONT, 12), fill=TEXT, tags="tip", text=(
-            f"{calendar.month_name[int(m[5:])]} {m[:4]}\nMoney in  {money(inc)}\nMoney out  {money(exp)}\n"
-            + (f"Left over  {money(left)}" if left >= 0 else f"Overspent by  {money(-left)}")))
+            f"{calendar.month_name[int(m[5:])]} {m[:4]}\nMoney in  {cash(inc)}\nMoney out  {cash(exp)}\n"
+            + (f"Left over  {cash(left)}" if left >= 0 else f"Overspent by  {cash(-left)}")))
         x1, y1, x2, y2 = trend.bbox(t)
         x = mid + 24 if mid + 36 + x2 - x1 < trend.winfo_width() else mid - 24 - (x2 - x1)
         y = min(max(e.y - (y2 - y1) / 2, PLOT_T), trend.winfo_height() - PLOT_B - 14 - (y2 - y1))
@@ -598,7 +627,7 @@ def run_app():
     trend.bind("<Motion>", trend_tip)
     trend.bind("<Leave>", lambda e: trend.delete("tip"))
 
-    shown = {}  # card key -> (cents currently displayed, pending after id)
+    shown = {}  # card key -> (amount currently displayed, pending after id)
 
     def count_to(key, target, color):
         start, job = shown.get(key, (0, None))
@@ -613,7 +642,7 @@ def run_app():
         def step():
             p = min((time.perf_counter() - t0) / 0.45, 1)
             v = round(start + (target - start) * (1 - (1 - p) ** 3))
-            card_vals[key].configure(text=money(v), foreground=color)
+            card_vals[key].configure(text=cash(v), foreground=color)
             shown[key] = (v, root.after(16, step) if p < 1 else None)
 
         step()
@@ -621,6 +650,8 @@ def run_app():
     def refresh(*_):
         if post_due(db):
             flash("Added this month's repeating entries", GREEN)
+        amount_lbl.configure(text=f"Amount ({CURRENCIES[currency['code']][0].strip()})")
+        today_iso = dt.date.today().isoformat()
         mk = month_key()
         month_lbl.configure(text="All time" if mk == "All"
                             else f"{calendar.month_name[view['month']]} {view['year']}")
@@ -628,33 +659,33 @@ def run_app():
         cat_box["values"] = CATEGORIES + sorted(set(used) - set(CATEGORIES))
 
         rtree.delete(*rtree.get_children())
-        for r in db.execute("SELECT id,day,description,category,kind,cents,next_date FROM rule ORDER BY day"):
+        for r in db.execute("SELECT id,day,description,category,kind,milli,next_date FROM rule ORDER BY day"):
             sign = "+" if r[4] == "Income" else "−"
             rtree.insert("", "end", iid=str(r[0]), tags=(r[4],), values=(
-                r[1], r[2], f"{CAT_ICONS.get(r[3], '📦')}  {r[3]}", f"{sign}{money(r[5])}", r[6]))
+                r[1], r[2], f"{CAT_ICONS.get(r[3], '📦')}  {r[3]}", f"{sign}{cash(r[5])}", r[6]))
 
         rows = rows_with_balance(db, mk, search_var.get())
         tree.delete(*tree.get_children())
         for i, r in enumerate(reversed(rows)):  # newest first
             sign = "+" if r[5] == "Income" else "−"
-            tags = (r[5], "stripe") if i % 2 else (r[5],)
+            tags = ("upcoming" if r[1] > today_iso else r[5],) + (("stripe",) if i % 2 else ())
             tree.insert("", "end", iid=str(r[0]), tags=tags,
-                        values=(r[1], r[2], f"{CAT_ICONS.get(r[3], '📦')}  {r[3]}", f"{sign}{money(r[6])}", money(r[8]), r[4], r[7]))
+                        values=(r[1], r[2], f"{CAT_ICONS.get(r[3], '📦')}  {r[3]}", f"{sign}{cash(r[6])}", cash(r[8]), r[4], r[7]))
         if rows:
             empty.place_forget()
         else:
             empty.place(relx=0.5, rely=0.4, anchor="center")
 
-        tot = category_totals(rows)
+        counted = counted_rows()
+        tot = category_totals(counted)
         inc = sum(v for (k, _), v in tot.items() if k == "Income")
         exp = sum(v for (k, _), v in tot.items() if k == "Expense")
-        all_rows = rows_with_balance(db)
-        bal = all_rows[-1][8] if all_rows else 0
+        bal = balance_on(db, dt.date.today())
         for key, val, color in (("income", inc, GREEN), ("expense", exp, RED),
                                 ("net", inc - exp, GREEN if inc >= exp else RED),
                                 ("balance", bal, TEXT if bal >= 0 else RED)):
             count_to(key, val, color)
-        draw_chart(rows, animate=True)
+        draw_chart(counted, animate=True)
         draw_trend()
 
     search_var.trace_add("write", refresh)

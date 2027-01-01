@@ -52,18 +52,20 @@ Don't push directly to `master` or `develop`. Open a pull request.
 
 | Path | Contents |
 |---|---|
-| `ledger/data.py` | Database, amounts, dates, balances and repeats |
+| `ledger/calc.py` | Day-based calculations: balances, totals and time series |
+| `ledger/data.py` | Database, amounts, currency, repeats, CSV and reset |
 | `ledger/app.py` | The window |
-| `tests/` | Tests for `ledger/data.py` |
+| `tests/` | `test_calc.py` and `test_data.py`, one for each |
 
-Keep calculations and SQL in `data.py` where you can, so they can be tested without a window.
+Keep calculations in `calc.py` and storage in `data.py`, so they can be tested without a window.
+Totals and balances must only count entries dated up to today.
 
 ## Code guidelines
 
 - Use only the Python standard library. Discuss any new dependency in an issue first.
-- Store money as whole cents (`int`), never as floats.
+- Store money as whole thousandths (`int`), never as floats.
 - Pass values to SQL with `?` placeholders, never by building strings.
-- If you change how data is saved or calculated, add a test to `tests/test_data.py`.
+- If you change how data is saved or calculated, add a test in `tests/`.
 - If you change the database tables, existing `ledger.db` files must keep working.
 - For user-visible changes, add a line under "Unreleased" in `CHANGELOG.md`.
 
