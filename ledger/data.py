@@ -148,6 +148,22 @@ def category_totals(rows):
     return t
 
 
+def monthly_totals(rows, end=None):
+    """[(month, cents in, cents out)], oldest first, from rows_with_balance output.
+    Months without entries are included as zeros. `end` (YYYY-MM) is the last month to show."""
+    t = {}
+    for r in rows:
+        if end is None or r[1][:7] <= end:
+            t.setdefault(r[1][:7], {"Income": 0, "Expense": 0})[r[5]] += r[6]
+    if not t:
+        return []
+    out, m, end = [], min(t), end or max(t)
+    while m <= end:
+        out.append((m, *t.get(m, {"Income": 0, "Expense": 0}).values()))
+        m = add_months(m + "-01", 1, 1)[:7]
+    return out
+
+
 def write_csv(path, rows):
     """Write rows from rows_with_balance to a CSV file."""
     with open(path, "w", newline="", encoding="utf-8") as fh:

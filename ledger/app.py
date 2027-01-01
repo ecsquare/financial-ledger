@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 
 from .data import (CAT_ICONS, CATEGORIES, DB_PATH, METHODS, category_totals, connect, delete, money,
-                   parse_date, post_due, reset, rows_with_balance, save, write_csv)
+                   monthly_totals, parse_date, post_due, reset, rows_with_balance, save, write_csv)
 
 
 def run_app():
@@ -370,6 +370,9 @@ def run_app():
     chart = tk.Canvas(tabs, bg=SHEET, highlightthickness=0)
     tabs.add(chart, text="Spending")
 
+    trend = tk.Canvas(tabs, bg=SHEET, highlightthickness=0)
+    tabs.add(trend, text="Over time")
+
     rf = ttk.Frame(tabs)
     rcols = [("day", "Day of month", 110, "w"), ("description", "Description", 220, "w"),
              ("category", "Category", 170, "w"), ("amount", "Amount", 120, "e"), ("next", "Next on", 110, "w")]
@@ -495,6 +498,79 @@ def run_app():
     tabs.bind("<<NotebookTabChanged>>", lambda e: tabs.select() == str(chart) and draw_chart(
         rows_with_balance(db, month_key(), search_var.get()), animate=True))
 
+    # ---- money in vs money out, month by month ----
+    BAR_IN, BAR_OUT = "#3DA866", "#B01030"  # picked to stay distinct for colour-blind readers
+    PLOT_L, PLOT_T, PLOT_B = 76, 84, 52
+    trend_data = {"months": [], "slot": 1}
+
+    def draw_trend():
+        trend.delete("all")
+        w, h = max(trend.winfo_width(), 400), max(trend.winfo_height(), 300)
+        mk = month_key()
+        rows = rows_with_balance(db, search=search_var.get())
+        data = monthly_totals(rows) if mk == "All" else monthly_totals(rows, mk)[-12:]
+        trend_data["months"] = data
+        if not data:
+            trend.create_text(w / 2, 80, text="No entries up to this month.", fill=MUTED, font=(FONT, 13))
+            return
+        trend.create_text(24, 26, anchor="w", text="Money in and out by month", font=(FIG, 14, "bold"), fill=TEXT)
+        x = 24
+        for color, label in ((BAR_IN, "Money in"), (BAR_OUT, "Money out")):
+            trend.create_rectangle(x, 48, x + 11, 59, fill=color, outline="")
+            t = trend.create_text(x + 17, 54, anchor="w", text=label, font=(FONT, 11), fill=MUTED)
+            x = trend.bbox(t)[2] + 18
+
+        top_v = max(max(i, o) for _, i, o in data) or 100
+        raw = top_v / 4
+        mag = 10 ** (len(str(int(raw))) - 1)
+        step = next(s * mag for s in (1, 2, 2.5, 5, 10) if s * mag >= raw)
+        ticks = [step * n for n in range(5) if step * (n - 1) < top_v]
+        base, right = h - PLOT_B, w - 24
+        scale = (base - PLOT_T) / ticks[-1]
+        for v in ticks:
+            y = base - v * scale
+            trend.create_line(PLOT_L, y, right, y, fill=RULE2 if v == 0 else RULE)
+            trend.create_text(PLOT_L - 10, y, anchor="e", fill=MUTED, font=(FONT, 11),
+                              text=f"{v / 100:,.0f}" if step >= 100 else money(v))
+
+        slot = trend_data["slot"] = (right - PLOT_L) / len(data)
+        bar = max(min(slot * 0.32, 26), 1)
+        every = -(-44 // slot)  # skip labels when months are closer than 44px
+        for n, (m, inc, exp) in enumerate(data):
+            mid = PLOT_L + slot * (n + 0.5)
+            for v, x0, color in ((inc, mid - bar - 1, BAR_IN), (exp, mid + 1, BAR_OUT)):
+                if v:
+                    trend.create_rectangle(x0, base - max(v * scale, 1), x0 + bar, base, fill=color, outline="")
+            if n % every == 0:
+                year = m[:4] if n == 0 or m[5:] == "01" or every > 1 else ""
+                trend.create_text(mid, base + 8, anchor="n", justify="center", fill=MUTED, font=(FONT, 11),
+                                  text=f"{calendar.month_abbr[int(m[5:])]}\n{year}")
+
+    def trend_tip(e):
+        trend.delete("tip")
+        data, slot = trend_data["months"], trend_data["slot"]
+        n = int((e.x - PLOT_L) // slot)
+        if not 0 <= n < len(data) or e.y < PLOT_T - 10:
+            return
+        m, inc, exp = data[n]
+        x0 = PLOT_L + slot * n
+        trend.create_rectangle(x0, PLOT_T, x0 + slot, trend.winfo_height() - PLOT_B, fill=HOVER, outline="", tags="tip")
+        trend.tag_lower("tip")
+        left = inc - exp
+        t = trend.create_text(0, 0, anchor="nw", font=(FONT, 12), fill=TEXT, tags="tip", text=(
+            f"{calendar.month_name[int(m[5:])]} {m[:4]}\nMoney in  {money(inc)}\nMoney out  {money(exp)}\n"
+            + (f"Left over  {money(left)}" if left >= 0 else f"Overspent by  {money(-left)}")))
+        x1, y1, x2, y2 = trend.bbox(t)
+        x = x0 + slot + 12 if x0 + slot + 24 + x2 - x1 < trend.winfo_width() else x0 - 12 - (x2 - x1)
+        y = min(max(e.y - (y2 - y1) / 2, PLOT_T), trend.winfo_height() - PLOT_B - 14 - (y2 - y1))
+        trend.move(t, x - x1, y - y1)
+        trend.create_rectangle(x - 9, y - 7, x + x2 - x1 + 9, y + y2 - y1 + 7, fill=SHEET, outline=RULE2, tags="tip")
+        trend.tag_raise(t)
+
+    trend.bind("<Configure>", lambda e: draw_trend())
+    trend.bind("<Motion>", trend_tip)
+    trend.bind("<Leave>", lambda e: trend.delete("tip"))
+
     shown = {}  # card key -> (cents currently displayed, pending after id)
 
     def count_to(key, target, color):
@@ -552,6 +628,7 @@ def run_app():
                                 ("balance", bal, TEXT if bal >= 0 else RED)):
             count_to(key, val, color)
         draw_chart(rows, animate=True)
+        draw_trend()
 
     search_var.trace_add("write", refresh)
     reset_form()

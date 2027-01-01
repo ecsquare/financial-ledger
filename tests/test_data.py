@@ -121,6 +121,19 @@ class Reports(Database):
                          {("Income", "Salary"): 10000, ("Expense", "Groceries"): 4010})
         self.assertEqual(ledger.months(self.db), ["2026-12", "2026-11"])
 
+    def test_monthly_totals_fill_empty_months(self):
+        self.add("2026-09-10", "5")
+        rows = ledger.rows_with_balance(self.db)
+        self.assertEqual(ledger.monthly_totals(rows), [
+            ("2026-09", 0, 500), ("2026-10", 0, 0), ("2026-11", 10000, 0), ("2026-12", 0, 4010)])
+
+    def test_monthly_totals_stop_at_the_chosen_month(self):
+        rows = ledger.rows_with_balance(self.db)
+        self.assertEqual(ledger.monthly_totals(rows, "2026-11"), [("2026-11", 10000, 0)])
+        self.assertEqual(ledger.monthly_totals(rows, "2027-01")[-1], ("2027-01", 0, 0))
+        self.assertEqual(ledger.monthly_totals(rows, "2026-10"), [])
+        self.assertEqual(ledger.monthly_totals([]), [])
+
 
 class Repeats(Database):
     def test_catches_up_once_and_recovers_from_short_months(self):
