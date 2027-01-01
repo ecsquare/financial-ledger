@@ -16,39 +16,41 @@ While the version is `0.x`, a MINOR release may also contain breaking changes.
 
 ## Publishing a release
 
-The examples use `0.1.0`. Replace it with your version.
+You need the [GitHub CLI](https://cli.github.com), logged in with `gh auth login`.
 
-1. Prepare the release on a branch from `develop`:
-
-   ```sh
-   git fetch origin
-   git switch -c docs/release-0.1.0 origin/develop
-   python3 ledger.py --test
-   ```
-
-2. Open the app and check that you can add, edit, delete and export an entry. Use a separate
-   clone so you don't change your own ledger.
-3. In `CHANGELOG.md`, rename "Unreleased" to `0.1.0 - YYYY-MM-DD` and add a new, empty
-   "Unreleased" section above it. Merge this into `develop` with a pull request.
-4. Open a pull request from `develop` into `master`. When checks pass, choose
-   **Create a merge commit**. Don't squash, or the two branches will drift apart.
-5. Tag the merge:
+1. Open the app from `develop` and check that you can add, edit, delete and export an entry. Use a
+   separate clone so you don't change your own ledger.
+2. Check that "Unreleased" in `CHANGELOG.md` lists everything users will notice. It becomes the
+   release notes.
+3. Run the script with the new version:
 
    ```sh
-   git switch master
-   git pull
-   git tag -a v0.1.0 -m "v0.1.0"
-   git push origin v0.1.0
+   ./release.sh 0.1.0
    ```
 
-6. On GitHub, go to **Releases > Draft a new release**, pick the tag, paste in the changelog
-   section and publish.
+The script:
+
+1. Runs the tests, dates the changelog and merges that into `develop` with a pull request.
+2. Shows the release notes and asks you to confirm.
+3. Merges `develop` into `master` with a pull request and a merge commit. Squashing would make the
+   two branches drift apart.
+4. Tags `master` and publishes the release on GitHub.
+
+It stops if a test fails. Fix the problem and run it again: finished steps are skipped.
 
 ## Hotfixes
 
 1. Branch `hotfix/<name>` from `master`, fix the bug and add a changelog section for the new
    PATCH version.
-2. Merge it into `master` with a pull request, then tag and publish it as in steps 5 and 6.
+2. Merge it into `master` with a pull request, then tag and publish it:
+
+   ```sh
+   git fetch origin
+   git tag -a v0.1.1 -m "v0.1.1" origin/master
+   git push origin v0.1.1
+   gh release create v0.1.1 --verify-tag --title v0.1.1 --notes "What was fixed"
+   ```
+
 3. Open a pull request from `master` into `develop` so the fix isn't lost.
 
 ## If a release is broken
