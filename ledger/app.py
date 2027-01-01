@@ -21,6 +21,7 @@ def run_app():
     BG, CARD, SHEET = "#F5F5F7", "#FFFFFF", "#FFFFFF"
     TEXT, MUTED = "#1D1D1F", "#6E6E73"
     ACCENT, ACCENT_DARK, HOVER, PICKED = "#7B1E3A", "#5E142B", "#EBEBEF", "#F3E1E7"
+    ON_ACCENT = "#EBCFD7"  # quiet text on burgundy
     GREEN, RED, RULE, RULE2 = "#1F7A3A", "#C4161C", "#E5E5EA", "#D1D1D6"
 
     db = connect()
@@ -38,36 +39,37 @@ def run_app():
     MOD = "Command" if root.tk.call("tk", "windowingsystem") == "aqua" else "Control"
     KEY = "⌘" if MOD == "Command" else "Ctrl+"
     root.title("Financial Ledger")
-    root.geometry("1250x780")
-    root.minsize(1140, 750)  # room for the top bar, and for every field in the form
     root.configure(bg=BG)
-    root.option_add("*Font", (FONT, 12))
+    # entries ignore their style's font; a plain "*Font" would override every heading as well
+    root.option_add("*TEntry.font", (FONT, 12))
+    root.option_add("*TCombobox.font", (FONT, 12))
     root.option_add("*TCombobox*Listbox.font", (FONT, 11))
     root.option_add("*TCombobox*Listbox.background", SHEET)
     root.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
+    root.option_add("*TCombobox*Listbox.selectForeground", "white")
 
     st = ttk.Style()
     st.theme_use("clam")
-    flat = dict(bordercolor=RULE2, lightcolor=BG, darkcolor=BG, relief="flat")
     st.configure(".", font=(FONT, 12), background=BG, foreground=TEXT, focuscolor=ACCENT)
-    st.configure("Card.TFrame", background=CARD, relief="solid", borderwidth=1,
-                 bordercolor=RULE, lightcolor=RULE, darkcolor=RULE)
+    st.configure("Inner.TFrame", background=CARD)  # groups things inside a card, draws nothing
     st.configure("Card.TLabel", background=CARD)
     st.configure("Muted.TLabel", background=CARD, foreground=MUTED, font=(FONT, 11))
-    st.configure("Title.TLabel", background=CARD, font=(FIG, 13, "bold"))
-    st.configure("Value.TLabel", background=CARD, font=(FIG, 18, "bold"))
-    st.configure("Month.TLabel", background=BG, font=(FIG, 15, "bold"))
+    st.configure("Title.TLabel", background=CARD, font=(FIG, 15, "bold"))
+    st.configure("Value.TLabel", background=CARD, font=(FIG, 19, "bold"))
+    st.configure("Hero.TLabel", background=ACCENT, foreground=ON_ACCENT, font=(FONT, 11))
+    st.configure("HeroValue.TLabel", background=ACCENT, foreground="white", font=(FIG, 26, "bold"))
+    st.configure("Month.TLabel", background=BG, font=(FIG, 16, "bold"))
     st.configure("Msg.TLabel", background=CARD, font=(FONT, 11))
 
     # rounded corners: ttk has no border-radius, so fields and buttons are drawn from SVG images
     # (Tk 9 renders SVG natively). `under` is the parent's colour, baked into the corners.
     imgs = []  # Tk frees an image once Python drops its last reference
 
-    def rounded(fill, stroke, under):
+    def rounded(fill, stroke, under, size=300):  # Tk repeats the middle to fill a widget: small is slow
         imgs.append(tk.PhotoImage(format="svg", data=(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22">'  # image size = min widget size
-            f'<rect width="22" height="22" fill="{under}"/><rect x="0.75" y="0.75" width="20.5" '
-            f'height="20.5" rx="8" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/></svg>')))
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}">'
+            f'<rect width="{size}" height="{size}" fill="{under}"/><rect x="0.75" y="0.75" width="{size - 1.5}" '
+            f'height="{size - 1.5}" rx="8" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/></svg>')))
         return imgs[-1]
 
     def round_element(name, fill, stroke, under, hover=None, pad=(10, 6)):
@@ -75,7 +77,12 @@ def run_app():
         if hover:
             states.insert(0, ("active", rounded(hover, hover if stroke == fill else stroke, under)))
         st.element_create(name, "image", rounded(fill, stroke, under), *states,
-                          border=10, padding=pad, sticky="nsew")
+                          border=10, width=22, height=22, padding=pad, sticky="nsew")
+
+    for style, fill, stroke in (("Card.TFrame", CARD, RULE), ("Hero.TFrame", ACCENT, ACCENT)):
+        st.element_create(f"{style}_bg", "image", rounded(fill, stroke, BG), border=10, width=22, height=22,
+                          sticky="nsew")
+        st.layout(style, [(f"{style}_bg", {"sticky": "nsew"})])
 
     def inner(kind, *extra):
         return [*extra, (f"{kind}.padding", {"sticky": "nsew", "children": [
@@ -99,10 +106,28 @@ def run_app():
     st.configure("TButton", padding=0, font=(FONT, 11), background=BG)
     round_button("TButton", BG, HOVER, BG, stroke=RULE2)
     round_button("Card.TButton", CARD, RULE, CARD, stroke=RULE2)
-    st.configure("TCheckbutton", background=BG, indicatorbackground=SHEET, indicatorforeground=ACCENT)
+
+    def tick_box(under, on):
+        box = (f'<rect x="1" y="1" width="16" height="16" rx="5" fill="{ACCENT if on else SHEET}" '
+               f'stroke="{ACCENT if on else RULE2}" stroke-width="1.5"/>')
+        tick = '<path d="M5 9.2 L8 12 L13 6.3" fill="none" stroke="white" stroke-width="2"/>' if on else ""
+        imgs.append(tk.PhotoImage(format="svg", data=(
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="18"><rect width="24" height="18" '
+            f'fill="{under}"/>{box}{tick}</svg>')))
+        return imgs[-1]
+
+    for under, style in ((BG, "TCheckbutton"), (CARD, "Card.TCheckbutton")):
+        st.element_create(f"{style}_box", "image", tick_box(under, False), ("selected", tick_box(under, True)), sticky="w")
+        st.layout(style, [("Checkbutton.focus", {"sticky": "nsew", "children": [
+            (f"{style}_box", {"side": "left"}), ("Checkbutton.label", {"side": "left"})]})])
+    st.configure("TCheckbutton", background=BG)
     st.map("TCheckbutton", background=[("active", BG)])
     st.configure("Card.TCheckbutton", background=CARD)
     st.map("Card.TCheckbutton", background=[("active", CARD)])
+    round_button("Icon.TButton", BG, HOVER, BG, stroke=RULE2)
+    st.configure("Icon.TButton", padding=0, background=BG)
+    st.configure("Picked.TButton", font=(FONT, 11, "bold"), foreground=ACCENT)
+    round_button("Picked.TButton", PICKED, PICKED, BG)
     st.configure("Nav.TButton", font=(FIG, 14))
     round_button("Nav.TButton", BG, HOVER, BG)
     st.configure("Primary.TButton", font=(FONT, 12, "bold"), padding=6, foreground="white")
@@ -114,21 +139,36 @@ def run_app():
     round_button("Off.TButton", CARD, RULE, CARD, stroke=RULE2)
     st.configure("Danger.TButton", foreground=RED)
     round_button("Danger.TButton", CARD, RULE, CARD, stroke=RULE2)
-    st.configure("Treeview", rowheight=28, background=SHEET, fieldbackground=SHEET, foreground=TEXT,
+    st.configure("Treeview", rowheight=32, background=SHEET, fieldbackground=SHEET, foreground=TEXT,
                  borderwidth=0, font=(FONT, 12))
-    st.configure("Treeview.Heading", font=(FONT, 11, "bold"), background=BG, foreground=MUTED,
-                 padding=(8, 6), relief="flat", borderwidth=1, bordercolor=RULE,
-                 lightcolor=BG, darkcolor=RULE)
+    st.configure("Treeview.Heading", font=(FONT, 11, "bold"), background=SHEET, foreground=MUTED,
+                 padding=(4, 9), relief="flat", borderwidth=1, bordercolor=SHEET,
+                 lightcolor=SHEET, darkcolor=SHEET)
     st.map("Treeview.Heading", background=[("active", HOVER)])
     st.map("Treeview", background=[("selected", PICKED)], foreground=[("selected", TEXT)])
     st.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])  # drop the sunken border
-    st.configure("Vertical.TScrollbar", background=CARD, troughcolor=SHEET, arrowcolor=MUTED,
-                 **{**flat, "bordercolor": SHEET, "lightcolor": CARD, "darkcolor": CARD})
-    st.configure("TNotebook", background=BG, borderwidth=0, tabmargins=0)
-    st.configure("TNotebook.Tab", padding=(12, 5), font=(FONT, 12), background=BG,
-                 foreground=MUTED, bordercolor=RULE, lightcolor=BG)
-    st.map("TNotebook.Tab", background=[("selected", SHEET)], foreground=[("selected", ACCENT)],
-           lightcolor=[("selected", SHEET)])
+    st.configure("Vertical.TScrollbar", background=RULE2, troughcolor=SHEET, bordercolor=SHEET, lightcolor=RULE2,
+                 darkcolor=RULE2, gripcount=0, width=8, arrowsize=8)
+    st.map("Vertical.TScrollbar", background=[("disabled", SHEET), ("active", MUTED)],
+           lightcolor=[("disabled", SHEET)], darkcolor=[("disabled", SHEET)])
+    st.layout("Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
+        ("Vertical.Scrollbar.thumb", {"expand": True, "sticky": "nswe"})]})])
+    st.configure("TNotebook", background=BG, borderwidth=1, tabmargins=0, bordercolor=RULE,
+                 lightcolor=SHEET, darkcolor=SHEET)
+
+    def tab_line(color):
+        imgs.append(tk.PhotoImage(format="svg", data=(
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60"><rect width="200" height="60" fill="{BG}"/>'
+            f'<rect y="57" width="200" height="3" fill="{color}"/></svg>')))
+        return imgs[-1]
+
+    st.element_create("tab_line", "image", tab_line(BG), ("selected", tab_line(ACCENT)), ("active", tab_line(RULE2)),
+                      border=(1, 1, 1, 4), width=12, height=12, sticky="nsew")
+    st.layout("TNotebook.Tab", [("tab_line", {"sticky": "nsew", "children": [
+        ("Notebook.padding", {"sticky": "nsew", "children": [("Notebook.label", {"sticky": ""})]})]})])
+    st.configure("TNotebook.Tab", padding=(14, 7, 14, 10), font=(FONT, 12), background=BG, foreground=MUTED)
+    st.map("TNotebook.Tab", foreground=[("selected", ACCENT), ("active", TEXT)], background=[("selected", BG)],
+           padding=[("selected", (14, 7, 14, 10))], expand=[("selected", (0, 0, 0, 0))])
 
     today = dt.date.today()
     view = {"year": today.year, "month": today.month, "edit_id": None}
@@ -140,7 +180,7 @@ def run_app():
     def month_key():
         return "All" if all_time.get() else f"{view['year']:04d}-{view['month']:02d}"
 
-    # ---- top bar: month navigation, search, export ----
+    # ---- top bar: which period on the left, privacy and settings on the right ----
     top = ttk.Frame(root, padding=(16, 12, 16, 4))
     top.pack(fill="x")
 
@@ -155,9 +195,20 @@ def run_app():
     month_lbl = ttk.Label(top, style="Month.TLabel", width=15, anchor="center")
     month_lbl.pack(side="left", padx=4)
     ttk.Button(top, text="›", style="Nav.TButton", width=2, command=lambda: shift_month(1)).pack(side="left")
-    ttk.Button(top, text="This month", width=10, command=lambda: (view.update(year=today.year, month=today.month),
-                                                        all_time.set(False), refresh())).pack(side="left", padx=(12, 4))
-    ttk.Checkbutton(top, text="Show all time", variable=all_time, command=lambda: refresh()).pack(side="left", padx=8)
+
+    def go_this_month():
+        view.update(year=today.year, month=today.month)
+        all_time.set(False)
+        refresh()
+
+    def toggle_all_time():
+        all_time.set(not all_time.get())
+        refresh()
+
+    this_btn = ttk.Button(top, text="This month", width=10, command=go_this_month)
+    this_btn.pack(side="left", padx=(12, 6))
+    all_btn = ttk.Button(top, text="All time", width=8, command=toggle_all_time)
+    all_btn.pack(side="left")
 
     def export_csv():
         path = filedialog.asksaveasfilename(parent=root, defaultextension=".csv",
@@ -203,47 +254,81 @@ def run_app():
         refresh()
         flash("Ledger reset. You can choose another currency before your first entry.", GREEN)
 
-    # packed from the right, search last, so a narrow window shortens the search box and nothing else
-    ttk.Button(top, text="Export CSV", width=10, command=export_csv).pack(side="right")
-    hide_btn = ttk.Button(top, width=5)
-    hide_btn.pack(side="right", padx=8)
-    cur_box = ttk.Combobox(top, values=list(CURRENCIES), width=5, state="readonly", style="Search.TCombobox")
-    cur_box.set(currency["code"])
-    cur_box.pack(side="right")
+    def icon(shapes):
+        imgs.append(tk.PhotoImage(format="svg", data=(
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"><g fill="none" '
+            f'stroke="{TEXT}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{shapes}</g></svg>')))
+        return imgs[-1]
 
-    def pick_currency(_):
+    eye = '<path d="M2 12 C5 6.5 8.5 5 12 5 C15.5 5 19 6.5 22 12 C19 17.5 15.5 19 12 19 C8.5 19 5 17.5 2 12 Z"/><circle cx="12" cy="12" r="3"/>'
+    SHOW_ICON, HIDE_ICON = icon(eye), icon(eye + '<path d="M4 20 L20 4"/>')
+    teeth = "".join(f'<path d="M12 2.5 L12 5.5" transform="rotate({a} 12 12)"/>' for a in range(0, 360, 45))
+    GEAR_ICON = icon(f'<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.3"/>{teeth}')
+
+    def tooltip(widget, text):  # icons need a name; text is a function because it can change
+        tip = tk.Label(root, bg=TEXT, fg="white", font=(FONT, 11), padx=8, pady=4)
+
+        def show(_):
+            tip.configure(text=text())
+            tip.place(in_=widget, relx=1, rely=1, y=4, anchor="ne")
+            tip.lift()
+
+        widget.bind("<Enter>", show, add=True)
+        widget.bind("<FocusIn>", show, add=True)
+        for event in ("<Leave>", "<FocusOut>", "<ButtonPress>"):
+            widget.bind(event, lambda _: tip.place_forget(), add=True)
+
+    cur_var = tk.StringVar(value=currency["code"])
+
+    def pick_currency():
         try:
-            set_currency(db, cur_box.get())
+            set_currency(db, cur_var.get())
         except ValueError as e:
             flash(str(e), RED)
         currency["code"] = get_currency(db)
-        cur_box.set(currency["code"])
-        cur_box.selection_clear()
+        cur_var.set(currency["code"])
         refresh()
 
-    def explain_lock(_):
-        if str(cur_box.cget("state")) == "disabled":
-            flash("The currency is fixed once you have entries. Reset the ledger to change it.", MUTED)
+    settings = tk.Menu(root, tearoff=False)
+    cur_menu = tk.Menu(settings, tearoff=False)
+    for code in CURRENCIES:
+        cur_menu.add_radiobutton(label=code, value=code, variable=cur_var, command=pick_currency)
+    settings.add_command(label="Export CSV…", command=export_csv)
+    settings.add_cascade(label="Currency", menu=cur_menu)
+    settings.add_separator()
+    settings.add_command(label="Reset ledger…", command=reset_ledger)
 
-    cur_box.bind("<<ComboboxSelected>>", pick_currency)
-    cur_box.bind("<Button-1>", explain_lock)
-    ttk.Label(top, text="Currency", foreground=MUTED, font=(FONT, 11)).pack(side="right", padx=(0, 4))
-    search_entry = ttk.Entry(top, textvariable=search_var, width=24, style="Search.TEntry")
-    ttk.Label(top, text="Search", foreground=MUTED, font=(FONT, 11)).pack(side="left", padx=(4, 4))
-    search_entry.pack(side="left", fill="x", expand=True, padx=(0, 12))
+    def open_settings():
+        settings.tk_popup(gear.winfo_rootx(), gear.winfo_rooty() + gear.winfo_height() + 4)
+
+    gear = ttk.Button(top, text="Settings", image=GEAR_ICON, compound="image", style="Icon.TButton", command=open_settings)
+    gear.pack(side="right")
+    tooltip(gear, lambda: "Export, currency and reset")
+    hide_btn = ttk.Button(top, compound="image", style="Icon.TButton")
+    hide_btn.pack(side="right", padx=(0, 6))
+    tooltip(hide_btn, lambda: f"{hide_btn.cget('text')} amounts ({KEY}L)")
 
     # ---- summary cards ----
     cards = ttk.Frame(root, padding=(16, 8))
     cards.pack(fill="x")
+    cards.columnconfigure(1, weight=1)
     card_vals = {}
-    for i, (key, title) in enumerate((("income", "Money in"), ("expense", "Money out"),
-                                      ("net", "Left over"), ("balance", "Balance today"))):
-        c = ttk.Frame(cards, style="Card.TFrame", padding=(14, 8))
-        c.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 10, 0))
-        cards.columnconfigure(i, weight=1)
+    hero = ttk.Frame(cards, style="Hero.TFrame", padding=(20, 12))  # the figure people open the app for
+    hero.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
+    hero_lbl = ttk.Label(hero, style="Hero.TLabel")
+    hero_lbl.pack(anchor="w")
+    card_vals["balance"] = ttk.Label(hero, text="0.00", style="HeroValue.TLabel", width=15)
+    card_vals["balance"].pack(anchor="w")
+    flow = ttk.Frame(cards, style="Card.TFrame", padding=(20, 12))
+    flow.grid(row=0, column=1, sticky="nsew")
+    flow.rowconfigure(0, weight=1)
+    for i, (key, title) in enumerate((("income", "Money in"), ("expense", "Money out"), ("net", "Left over"))):
+        c = ttk.Frame(flow, style="Inner.TFrame")
+        c.grid(row=0, column=i, sticky="ew")
+        flow.columnconfigure(i, weight=1, uniform="flow")
         ttk.Label(c, text=title, style="Muted.TLabel").pack(anchor="w")
         card_vals[key] = ttk.Label(c, text="0.00", style="Value.TLabel")
-        card_vals[key].pack(anchor="w")
+        card_vals[key].pack(anchor="w", pady=(2, 0))
 
     body = ttk.Frame(root, padding=(16, 8, 16, 16))
     body.pack(fill="both", expand=True)
@@ -252,12 +337,12 @@ def run_app():
     form = ttk.Frame(body, style="Card.TFrame", padding=(18, 14))
     form.pack(side="left", fill="y")
     # packed first at the bottom so the Save button keeps its space when the window is short
-    actions = ttk.Frame(form, style="Card.TFrame")
+    actions = ttk.Frame(form, style="Inner.TFrame")
     actions.pack(side="bottom", fill="x", pady=(8, 0))
     form_title = ttk.Label(form, text="Add a transaction", style="Title.TLabel")
     form_title.pack(anchor="w", pady=(0, 8))
 
-    kind_row = ttk.Frame(form, style="Card.TFrame")
+    kind_row = ttk.Frame(form, style="Inner.TFrame")
     kind_row.pack(fill="x", pady=(0, 8))
     kind_btns = {}
 
@@ -297,7 +382,7 @@ def run_app():
     cat_box = field("Category", ttk.Combobox(form, textvariable=f["category"], values=CATEGORIES))
 
     ttk.Label(form, text="Date (YYYY-MM-DD)", style="Muted.TLabel").pack(anchor="w")
-    date_row = ttk.Frame(form, style="Card.TFrame")
+    date_row = ttk.Frame(form, style="Inner.TFrame")
     date_row.pack(fill="x", pady=(2, 8))
     ttk.Entry(date_row, textvariable=f["date"], width=12).pack(side="left", fill="x", expand=True)
     ttk.Button(date_row, text="Today", style="Card.TButton", command=lambda: f["date"].set(dt.date.today().isoformat())
@@ -306,9 +391,9 @@ def run_app():
                command=lambda: f["date"].set((dt.date.today() - dt.timedelta(days=1)).isoformat())
                ).pack(side="left", padx=(4, 0))
 
-    pair = ttk.Frame(form, style="Card.TFrame")  # side by side to keep the form short
+    pair = ttk.Frame(form, style="Inner.TFrame")  # side by side to keep the form short
     pair.pack(fill="x")
-    left, right = (ttk.Frame(pair, style="Card.TFrame") for _ in range(2))
+    left, right = (ttk.Frame(pair, style="Inner.TFrame") for _ in range(2))
     left.pack(side="left", fill="x", expand=True, padx=(0, 4))
     right.pack(side="left", fill="x", expand=True, padx=(4, 0))
     method_box = field("Paid with", ttk.Combobox(left, textvariable=f["method"], values=METHODS, width=12),
@@ -317,16 +402,18 @@ def run_app():
 
     ttk.Checkbutton(actions, text="Repeat every month (e.g. salary, rent)", variable=repeat,
                     style="Card.TCheckbutton").pack(anchor="w", pady=(0, 4))
-    msg = ttk.Label(actions, text="", style="Msg.TLabel", wraplength=300)
+    msg = ttk.Label(actions, text="", style="Msg.TLabel", wraplength=380)
     msg.pack(anchor="w", pady=(0, 6))
     save_btn = ttk.Button(actions, style="Primary.TButton")
     save_btn.pack(fill="x")
-    sub_row = ttk.Frame(actions, style="Card.TFrame")
-    sub_row.pack(fill="x", pady=(8, 0))
+    sub_row = ttk.Frame(actions, style="Inner.TFrame")
     cancel_btn = ttk.Button(sub_row, text="Cancel", style="Card.TButton")
     del_btn = ttk.Button(sub_row, text="Delete", style="Danger.TButton")
-    ttk.Label(actions, text=f"Click a row to edit · Enter saves · Esc cancels\n{KEY}N new · {KEY}F search · {KEY}L hide/show",
-              style="Muted.TLabel", wraplength=300).pack(anchor="w", pady=(8, 0))
+    cancel_btn.pack(side="left", expand=True, fill="x", padx=(0, 4))
+    del_btn.pack(side="left", expand=True, fill="x", padx=(4, 0))
+    hints = ttk.Label(actions, text=f"Click a row to edit · Enter saves · Esc cancels\n{KEY}N new · {KEY}F search · {KEY}L hide/show",
+                      style="Muted.TLabel")
+    hints.pack(anchor="w", pady=(8, 0))  # gives its place to sub_row while editing, so the form never grows
 
     flash_job = {"id": None}
 
@@ -344,8 +431,8 @@ def run_app():
         f["date"].set(dt.date.today().isoformat())
         repeat.set(False)
         form_title.configure(text="Add a transaction")
-        cancel_btn.pack_forget()
-        del_btn.pack_forget()
+        sub_row.pack_forget()
+        hints.pack(anchor="w", pady=(8, 0))
         set_kind(kind)
         if tree.selection():
             tree.selection_remove(*tree.selection())
@@ -386,25 +473,38 @@ def run_app():
     # ---- right: list + chart ----
     tabs = ttk.Notebook(body)
     tabs.pack(side="left", fill="both", expand=True, padx=(16, 0))
+    find = ttk.Frame(body)  # sits on the empty end of the tab strip, above everything it filters
+    find.place(in_=tabs, relx=1, y=1, anchor="ne")
+    ttk.Label(find, text="Search", foreground=MUTED, font=(FONT, 11)).pack(side="left", padx=(0, 6))
+    search_entry = ttk.Entry(find, textvariable=search_var, width=20, style="Search.TEntry")
+    search_entry.pack(side="left")
 
-    cols = [("date", "Date", 100, "w"), ("description", "Description", 180, "w"),
-            ("category", "Category", 150, "w"), ("amount", "Amount", 110, "e"),
-            ("balance", "Balance", 110, "e"), ("method", "Paid with", 110, "w"), ("notes", "Notes", 140, "w")]
+    def fit_columns(table, spare):
+        """Share the table's width: `spare` columns take what the others leave; the last one hides if it's tight."""
+        names = list(table["columns"])
+        room = table.winfo_width() - sum(table.column(c, "width") for c in names if c not in spare)
+        shown = spare if room >= 130 * len(spare) else spare[:1]
+        table.configure(displaycolumns=[c for c in names if c not in spare or c in shown])
+        for c in shown:
+            table.column(c, width=max(room // len(shown), 60))
+
+    cols = [("date", "Date", 96, "w"), ("description", "Description", 130, "w"),
+            ("category", "Category", 160, "w"), ("amount", "Amount", 100, "e"),
+            ("balance", "Balance", 104, "e"), ("method", "Paid with", 104, "w"), ("notes", "Notes", 140, "w")]
     lf = ttk.Frame(tabs)
     tree = ttk.Treeview(lf, columns=[c[0] for c in cols], show="headings", selectmode="extended")
     for key, title, w, anchor in cols:
         tree.heading(key, text=title, anchor=anchor)
-        tree.column(key, width=w, minwidth=60, anchor=anchor, stretch=key in ("description", "notes"))
+        tree.column(key, width=w, minwidth=60, anchor=anchor, stretch=False)
     lbar = ttk.Frame(lf, padding=(10, 8))
     lbar.pack(side="bottom", fill="x")
     ttk.Label(lbar, text="Grey = upcoming, not counted yet", foreground=MUTED, font=(FONT, 11)).pack(side="left")
-    ttk.Button(lbar, text="Reset…", style="Danger.TButton", command=reset_ledger).pack(side="right")
     sb = ttk.Scrollbar(lf, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=sb.set)
+    tree.bind("<Configure>", lambda e: fit_columns(tree, ["description", "notes"]))
     tree.pack(side="left", fill="both", expand=True)
     sb.pack(side="right", fill="y")
-    tree.tag_configure("Income", foreground=GREEN)
-    tree.tag_configure("Expense", foreground=RED)
+    tree.tag_configure("Income", foreground=GREEN)  # put on the amount cell only
     tree.tag_configure("upcoming", foreground=MUTED)
     tree.tag_configure("stripe", background="#FAFAFC")
     empty = tk.Canvas(lf, bg=SHEET, highlightthickness=0, width=340, height=170)
@@ -428,14 +528,14 @@ def run_app():
     tabs.add(trend, text="Over time")
 
     rf = ttk.Frame(tabs)
-    rcols = [("day", "Day of month", 110, "w"), ("description", "Description", 220, "w"),
+    rcols = [("day", "Day", 60, "w"), ("description", "Description", 130, "w"),
              ("category", "Category", 170, "w"), ("amount", "Amount", 120, "e"), ("next", "Next on", 110, "w")]
     rtree = ttk.Treeview(rf, columns=[c[0] for c in rcols], show="headings", selectmode="extended")
     for key, title, w, anchor in rcols:
         rtree.heading(key, text=title, anchor=anchor)
-        rtree.column(key, width=w, minwidth=60, anchor=anchor, stretch=key == "description")
+        rtree.column(key, width=w, minwidth=60, anchor=anchor, stretch=False)
+    rtree.bind("<Configure>", lambda e: fit_columns(rtree, ["description"]))
     rtree.tag_configure("Income", foreground=GREEN)
-    rtree.tag_configure("Expense", foreground=RED)
     rbar = ttk.Frame(rf, padding=(10, 8))
     rbar.pack(side="bottom", fill="x")
     ttk.Label(rbar, text="Tick “Repeat every month” when saving to add one. Past entries stay.",
@@ -455,7 +555,7 @@ def run_app():
 
     # ---- privacy: sheet + totals start hidden, toggled from the top bar ----
     private = tk.BooleanVar(value=True)
-    cover = ttk.Label(body, text=f"Hidden for privacy\n\nClick “Show” or press {KEY}L to view",
+    cover = ttk.Label(body, text=f"Hidden for privacy\n\nClick the eye or press {KEY}L to view",
                       style="Muted.TLabel", anchor="center", justify="center", font=(FONT, 13))
 
     def toggle_private():
@@ -469,10 +569,10 @@ def run_app():
             reset_form()  # an open edit would show the amount in the form
             cover.place(in_=tabs, relwidth=1, relheight=1)
             cover.lift()
-            hide_btn.configure(text="Show")
+            hide_btn.configure(text="Show", image=SHOW_ICON)
         else:
             cover.place_forget()
-            hide_btn.configure(text="Hide")
+            hide_btn.configure(text="Hide", image=HIDE_ICON)
         refresh()
 
     hide_btn.configure(command=toggle_private)
@@ -488,8 +588,8 @@ def run_app():
         f["notes"].set(r[6])
         view["edit_id"] = int(sel[0])
         form_title.configure(text="Edit transaction")
-        cancel_btn.pack(side="left", expand=True, fill="x", padx=(0, 4))
-        del_btn.pack(side="left", expand=True, fill="x", padx=(4, 0))
+        hints.pack_forget()
+        sub_row.pack(fill="x", pady=(8, 0))
         set_kind(r[4])
 
     tree.bind("<<TreeviewSelect>>", on_select)
@@ -498,7 +598,7 @@ def run_app():
     root.bind("<Return>", submit)
     root.bind("<Escape>", reset_form)
     root.bind(f"<{MOD}-n>", reset_form)
-    root.bind(f"<{MOD}-f>", lambda e: (search_entry.focus_set(), search_entry.select_range(0, "end")))
+    root.bind(f"<{MOD}-f>", lambda e: private.get() or (search_entry.focus_set(), search_entry.select_range(0, "end")))
     root.bind(f"<{MOD}-l>", lambda e: toggle_private())
 
     chart_job = {"id": None}
@@ -659,7 +759,7 @@ def run_app():
         if job:
             root.after_cancel(job)
         if private.get():
-            card_vals[key].configure(text="•••••", foreground=MUTED)
+            card_vals[key].configure(text="•••••", foreground=ON_ACCENT if key == "balance" else MUTED)
             shown[key] = (Decimal(0), None)  # revealing counts up from zero
             return
         t0 = time.perf_counter()
@@ -672,10 +772,20 @@ def run_app():
 
         step()
 
+    def green_cells(table, cells):
+        if cells:
+            table.tk.call(table, "tag", "cell", "add", "Income", cells)  # Tk 9; tkinter has no method for it
+
     def refresh(*_):
         if post_due(db):
             flash("Added this month's repeating entries", GREEN)
-        cur_box.configure(state="readonly" if is_empty(db) else "disabled")
+        fixed = not is_empty(db)
+        settings.entryconfigure(1, state="disabled" if fixed else "normal",
+                                label=f"Currency: {currency['code']}" + (" (reset the ledger to change it)" if fixed else ""))
+        hero_lbl.configure(text=f"Balance today ({currency['code']})")
+        on_now = not all_time.get() and (view["year"], view["month"]) == (today.year, today.month)
+        this_btn.configure(style="Picked.TButton" if on_now else "TButton")
+        all_btn.configure(style="Picked.TButton" if all_time.get() else "TButton")
         today_iso = dt.date.today().isoformat()
         mk = month_key()
         month_lbl.configure(text="All time" if mk == "All"
@@ -684,18 +794,26 @@ def run_app():
         cat_box["values"] = CATEGORIES + sorted(set(used) - set(CATEGORIES))
 
         rtree.delete(*rtree.get_children())
-        for r in get_repeats(db):
+        repeats = get_repeats(db)
+        for r in repeats:
             sign = "+" if r[4] == "Income" else "−"
-            rtree.insert("", "end", iid=str(r[0]), tags=(r[4],), values=(
+            rtree.insert("", "end", iid=str(r[0]), values=(
                 r[1], r[2], f"{CAT_ICONS.get(r[3], '📦')}  {r[3]}", f"{sign}{cash(r[5])}", r[6]))
+
+        green_cells(rtree, [(str(r[0]), "amount") for r in repeats if r[4] == "Income"])
 
         rows = rows_with_balance(db, mk, search_var.get())
         tree.delete(*tree.get_children())
+        income_cells = []
         for i, r in enumerate(reversed(rows)):  # newest first
             sign = "+" if r[5] == "Income" else "−"
-            tags = ("upcoming" if r[1] > today_iso else r[5],) + (("stripe",) if i % 2 else ())
+            later = r[1] > today_iso
+            tags = (("upcoming",) if later else ()) + (("stripe",) if i % 2 else ())
+            if r[5] == "Income" and not later:
+                income_cells.append((str(r[0]), "amount"))
             tree.insert("", "end", iid=str(r[0]), tags=tags,
                         values=(r[1], r[2], f"{CAT_ICONS.get(r[3], '📦')}  {r[3]}", f"{sign}{cash(r[6])}", cash(r[8]), r[4], r[7]))
+        green_cells(tree, income_cells)
         if rows:
             empty.place_forget()
         else:
@@ -708,7 +826,7 @@ def run_app():
         bal = balance_on(db, dt.date.today())
         for key, val, color in (("income", inc, GREEN), ("expense", exp, RED),
                                 ("net", inc - exp, GREEN if inc >= exp else RED),
-                                ("balance", bal, TEXT if bal >= 0 else RED)):
+                                ("balance", bal, "white")):
             count_to(key, val, color)
         draw_chart(counted, animate=True)
         draw_trend()
@@ -716,4 +834,13 @@ def run_app():
     search_var.trace_add("write", refresh)
     reset_form()
     apply_private()
+    root.update_idletasks()
+    screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight() - 90  # menu bar and Dock
+    # measured, so nothing in the top bar, the form or the tab strip is ever cut off
+    st_font = tkfont.Font(font=(FONT, 12))
+    strip = sum(st_font.measure(tabs.tab(t, "text")) + 28 for t in tabs.tabs()) + find.winfo_reqwidth() + 24
+    min_w = min(max(top.winfo_reqwidth(), form.winfo_reqwidth() + strip + 48, 1060), screen_w)
+    min_h = min(root.winfo_reqheight() + 16, screen_h)  # 16: a second line of message
+    root.minsize(min_w, min_h)
+    root.geometry(f"{min(max(min_w, 1280), screen_w)}x{min(max(min_h, 820), screen_h)}")
     root.mainloop()

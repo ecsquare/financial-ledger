@@ -24,8 +24,11 @@ in the pictures are made up.
 
 - **Totals at a glance:** money in, money out, what's left over, and your balance today.
 - **Always as of today:** entries with a later date are listed in grey and only count once their day comes.
-- **Your currency:** Tunisian dinar by default, exact to the millime. Choose another one at the top of the
-  window before your first entry. After that it's fixed, so different currencies never mix.
+- **Your currency:** Tunisian dinar by default, exact to the millime. Choose another one in the
+  settings menu (the gear) before your first entry. After that it's fixed, so different currencies never mix.
+- **Running balance:** every row shows your balance after that entry.
+- **Month by month:** step through months with the arrows, or choose **All time**.
+- **Search:** filter by description, category, payment method or note. The totals and charts follow.
 
 ### Add and edit quickly
 
@@ -47,7 +50,7 @@ of each.
 
 The **Over time** tab draws one line for money in and one for money out. The space between them is
 green when you had money left over and red when you overspent. It covers up to 12 months, ending with
-the month you're viewing. Tick **Show all time** to see every month. Point at a month for its exact amounts
+the month you're viewing. Choose **All time** to see every month. Point at a month for its exact amounts
 and what was left over. Search works here too, for example to follow your grocery spending.
 
 ### Automate monthly entries
@@ -63,17 +66,17 @@ and what was left over. Search works here too, for example to follow your grocer
 
 <img src="docs/images/private.png" alt="The app as it opens, with totals shown as dots and the transaction list covered" width="850">
 
-Amounts and entries are hidden each time the app opens. Click **Show** when you're ready, and
-**Hide** when someone walks by.
+Amounts and entries are hidden each time the app opens. Click the eye to show them, and again
+to hide them when someone walks by.
 
 ### Take your data with you
 
-**Export CSV** saves the entries you're viewing to a file that opens in Excel, Numbers or
+**Export CSV** in the settings menu saves the entries you're viewing to a file that opens in Excel, Numbers or
 Google Sheets.
 
 ### Start over
 
-**Reset…**, below the transaction list, clears the ledger so you can begin again from zero:
+**Reset ledger…** in the settings menu clears the ledger so you can begin again from zero:
 
 1. Choose where to save a CSV of every entry. If you cancel, nothing is erased.
 2. Confirm how many entries and monthly repeats will be erased.
