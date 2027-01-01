@@ -1,0 +1,15 @@
+# Personal financial data: never commit
+*.db
+*.db-*
+*.sqlite*
+*.csv
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
