@@ -42,10 +42,11 @@ of each.
 
 ### Compare what you make and what you spend
 
-<img src="docs/images/over-time.png" alt="Column chart of money in and money out for each month, with the details for August showing that more was spent than earned" width="850">
+<img src="docs/images/over-time.png" alt="Line chart of money in and money out by month, with the details for August showing that more was spent than earned" width="850">
 
-The **Over time** tab shows money in next to money out for up to 12 months, ending with the month
-you're viewing. Tick **Show all time** to see every month. Point at a month for its exact amounts
+The **Over time** tab draws one line for money in and one for money out. The space between them is
+green when you had money left over and red when you overspent. It covers up to 12 months, ending with
+the month you're viewing. Tick **Show all time** to see every month. Point at a month for its exact amounts
 and what was left over. Search works here too, for example to follow your grocery spending.
 
 ### Automate monthly entries

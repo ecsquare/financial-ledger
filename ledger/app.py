@@ -499,9 +499,10 @@ def run_app():
         rows_with_balance(db, month_key(), search_var.get()), animate=True))
 
     # ---- money in vs money out, month by month ----
-    BAR_IN, BAR_OUT = "#3DA866", "#B01030"  # picked to stay distinct for colour-blind readers
+    LINE_IN, LINE_OUT = "#3DA866", "#B01030"  # picked to stay distinct for colour-blind readers
+    SAVED, OVERSPENT = "#E3F3E9", "#F0BDC9"
     PLOT_L, PLOT_T, PLOT_B = 76, 84, 52
-    trend_data = {"months": [], "slot": 1}
+    trend_data = {"months": [], "slot": 1, "y": None}
 
     def draw_trend():
         trend.delete("all")
@@ -515,10 +516,11 @@ def run_app():
             return
         trend.create_text(24, 26, anchor="w", text="Money in and out by month", font=(FIG, 14, "bold"), fill=TEXT)
         x = 24
-        for color, label in ((BAR_IN, "Money in"), (BAR_OUT, "Money out")):
-            trend.create_rectangle(x, 48, x + 11, 59, fill=color, outline="")
-            t = trend.create_text(x + 17, 54, anchor="w", text=label, font=(FONT, 11), fill=MUTED)
-            x = trend.bbox(t)[2] + 18
+        for color, label, thick in ((LINE_IN, "Money in", 3), (LINE_OUT, "Money out", 3),
+                                    (SAVED, "Left over", 11), (OVERSPENT, "Overspent", 11)):
+            trend.create_rectangle(x, 54 - thick / 2, x + 14, 54 + thick / 2, fill=color, outline="")
+            t = trend.create_text(x + 20, 54, anchor="w", text=label, font=(FONT, 11), fill=MUTED)
+            x = trend.bbox(t)[2] + 16
 
         top_v = max(max(i, o) for _, i, o in data) or 100
         raw = top_v / 4
@@ -527,23 +529,45 @@ def run_app():
         ticks = [step * n for n in range(5) if step * (n - 1) < top_v]
         base, right = h - PLOT_B, w - 24
         scale = (base - PLOT_T) / ticks[-1]
+        slot = trend_data["slot"] = (right - PLOT_L) / len(data)
+        y_of = trend_data["y"] = lambda v: base - v * scale
+        pts = [(PLOT_L + slot * (n + 0.5), y_of(i), y_of(o)) for n, (_, i, o) in enumerate(data)]
+
+        def shade(*corners, saved):
+            trend.create_polygon(*corners, fill=SAVED if saved else OVERSPENT, outline="")
+
+        for (xa, ia, oa), (xb, ib, ob) in zip(pts, pts[1:]):
+            ga, gb = oa - ia, ob - ib  # gap between the lines; positive means money was left over
+            if ga * gb < 0:  # the lines cross between these months: split the shading there
+                f_ = ga / (ga - gb)
+                xc, yc = xa + (xb - xa) * f_, ia + (ib - ia) * f_
+                shade(xa, ia, xc, yc, xa, oa, saved=ga > 0)
+                shade(xb, ib, xc, yc, xb, ob, saved=gb > 0)
+            else:
+                shade(xa, ia, xb, ib, xb, ob, xa, oa, saved=ga + gb > 0)
+
         for v in ticks:
-            y = base - v * scale
+            y = y_of(v)
             trend.create_line(PLOT_L, y, right, y, fill=RULE2 if v == 0 else RULE)
             trend.create_text(PLOT_L - 10, y, anchor="e", fill=MUTED, font=(FONT, 11),
                               text=f"{v / 100:,.0f}" if step >= 100 else money(v))
 
-        slot = trend_data["slot"] = (right - PLOT_L) / len(data)
-        bar = max(min(slot * 0.32, 26), 1)
+        for k, color in ((2, LINE_OUT), (1, LINE_IN)):
+            if len(pts) > 1:
+                trend.create_line(*[c for pt in pts for c in (pt[0], pt[k])], fill=color, width=2.5,
+                                  joinstyle="round", capstyle="round", tags="line")
+            if slot >= 24 or len(pts) == 1:  # dots would touch when there are many months
+                for pt in pts:
+                    trend.create_oval(pt[0] - 4, pt[k] - 4, pt[0] + 4, pt[k] + 4, fill=color, outline=SHEET,
+                                      width=1.5, tags="line")
+        if len(pts) == 1:
+            trend.create_text((PLOT_L + right) / 2, base - 16, text="The lines start once you have two months of entries.",
+                              fill=MUTED, font=(FONT, 11))
         every = -(-44 // slot)  # skip labels when months are closer than 44px
-        for n, (m, inc, exp) in enumerate(data):
-            mid = PLOT_L + slot * (n + 0.5)
-            for v, x0, color in ((inc, mid - bar - 1, BAR_IN), (exp, mid + 1, BAR_OUT)):
-                if v:
-                    trend.create_rectangle(x0, base - max(v * scale, 1), x0 + bar, base, fill=color, outline="")
+        for n, (m, _, _) in enumerate(data):
             if n % every == 0:
                 year = m[:4] if n == 0 or m[5:] == "01" or every > 1 else ""
-                trend.create_text(mid, base + 8, anchor="n", justify="center", fill=MUTED, font=(FONT, 11),
+                trend.create_text(pts[n][0], base + 8, anchor="n", justify="center", fill=MUTED, font=(FONT, 11),
                                   text=f"{calendar.month_abbr[int(m[5:])]}\n{year}")
 
     def trend_tip(e):
@@ -553,15 +577,18 @@ def run_app():
         if not 0 <= n < len(data) or e.y < PLOT_T - 10:
             return
         m, inc, exp = data[n]
-        x0 = PLOT_L + slot * n
-        trend.create_rectangle(x0, PLOT_T, x0 + slot, trend.winfo_height() - PLOT_B, fill=HOVER, outline="", tags="tip")
-        trend.tag_lower("tip")
+        mid = PLOT_L + slot * (n + 0.5)
+        trend.create_line(mid, PLOT_T, mid, trend.winfo_height() - PLOT_B, fill=MUTED, dash=(3, 3), tags="tip")
+        trend.tag_lower("tip", "line")
+        for v, color in ((exp, LINE_OUT), (inc, LINE_IN)):
+            y = trend_data["y"](v)
+            trend.create_oval(mid - 6, y - 6, mid + 6, y + 6, fill=color, outline=SHEET, width=2, tags="tip")
         left = inc - exp
         t = trend.create_text(0, 0, anchor="nw", font=(FONT, 12), fill=TEXT, tags="tip", text=(
             f"{calendar.month_name[int(m[5:])]} {m[:4]}\nMoney in  {money(inc)}\nMoney out  {money(exp)}\n"
             + (f"Left over  {money(left)}" if left >= 0 else f"Overspent by  {money(-left)}")))
         x1, y1, x2, y2 = trend.bbox(t)
-        x = x0 + slot + 12 if x0 + slot + 24 + x2 - x1 < trend.winfo_width() else x0 - 12 - (x2 - x1)
+        x = mid + 24 if mid + 36 + x2 - x1 < trend.winfo_width() else mid - 24 - (x2 - x1)
         y = min(max(e.y - (y2 - y1) / 2, PLOT_T), trend.winfo_height() - PLOT_B - 14 - (y2 - y1))
         trend.move(t, x - x1, y - y1)
         trend.create_rectangle(x - 9, y - 7, x + x2 - x1 + 9, y + y2 - y1 + 7, fill=SHEET, outline=RULE2, tags="tip")
