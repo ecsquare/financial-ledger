@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0 - 2027-01-01
+
 - First version: add, edit, delete and search income and expenses, with monthly and all-time totals.
 - Monthly repeating entries.
 - Spending chart by category.
