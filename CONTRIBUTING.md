@@ -53,9 +53,10 @@ Don't push directly to `master` or `develop`. Open a pull request.
 | Path | Contents |
 |---|---|
 | `ledger/calc.py` | Day-based calculations: balances, totals and time series |
-| `ledger/data.py` | Database, amounts, currency, repeats, CSV and reset |
+| `ledger/currency.py` | Default currency, supported currencies, and reading and formatting amounts |
+| `ledger/data.py` | Database, repeats, CSV and reset |
 | `ledger/app.py` | The window |
-| `tests/` | `test_calc.py` and `test_data.py`, one for each |
+| `tests/` | One test file for each of `calc.py`, `currency.py` and `data.py` |
 
 Keep calculations in `calc.py` and storage in `data.py`, so they can be tested without a window.
 Totals and balances must only count entries dated up to today.
@@ -63,7 +64,8 @@ Totals and balances must only count entries dated up to today.
 ## Code guidelines
 
 - Use only the Python standard library. Discuss any new dependency in an issue first.
-- Store money as whole thousandths (`int`), never as floats.
+- Use `Decimal` for all money, never floats. Only the database holds whole thousandths; convert with
+  `to_db` and `from_db` in `currency.py`.
 - Pass values to SQL with `?` placeholders, never by building strings.
 - If you change how data is saved or calculated, add a test in `tests/`.
 - If you change the database tables, existing `ledger.db` files must keep working.

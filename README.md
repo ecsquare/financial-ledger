@@ -24,7 +24,7 @@ in the pictures are made up.
 
 - **Totals at a glance:** money in, money out, what's left over, and your balance today.
 - **Always as of today:** entries with a later date are listed in grey and only count once their day comes.
-- **Your currency:** Tunisian dinar by default, exact to the millime. Choose another one below the list.
+- **Your currency:** Tunisian dinar by default, exact to the millime. Choose another one at the top of the window.
   This changes how amounts are shown and doesn't convert them.
 - **Running balance:** every row shows your balance after that entry.
 - **Month by month:** step through months with the arrows, or tick **Show all time**.
@@ -129,7 +129,8 @@ Everything is saved in `ledger.db`, in the project folder. The app makes no netw
 |---|---|
 | `ledger/app.py` | The window |
 | `ledger/calc.py` | Day-based calculations: balances, totals and time series |
-| `ledger/data.py` | Database, currency, CSV and reset |
+| `ledger/currency.py` | Currency settings and money formatting |
+| `ledger/data.py` | Database, CSV and reset |
 | `tests/` | Tests (`python3 -m unittest -v`) |
 | `Financial Ledger.command` | macOS launcher |
 | `prototypes/ledger.html` | A browser interface that isn't connected to the app at the moment |

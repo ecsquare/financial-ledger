@@ -1,15 +1,15 @@
 """Storage: the database, settings, CSV and reset. Calculations live in calc.py.
 
-Amounts are whole thousandths (12.875 is 12875), so dinars are exact to the millime.
+Amounts are Decimal everywhere except inside the file; see to_db in currency.py.
 """
 import csv
 import datetime as dt
 import sqlite3
-from decimal import Decimal, InvalidOperation
 from contextlib import closing
 from pathlib import Path
 
 from .calc import add_months
+from .currency import CURRENCIES, DEFAULT_CURRENCY, from_db, parse_amount, plain, to_db
 
 DB_PATH = Path(__file__).parent.parent / "ledger.db"  # the project folder
 CATEGORIES = [
@@ -26,12 +26,6 @@ CAT_ICONS = {
 }
 METHODS = ["Cash", "Debit card", "Credit card", "Bank transfer", "Direct debit", "Other"]
 KINDS = ["Expense", "Income"]
-CURRENCIES = {  # code: (symbol, decimals)
-    "TND": ("DT ", 3), "DZD": ("DA ", 2), "LYD": ("LD ", 3), "MAD": ("DH ", 2), "KWD": ("KD ", 3),
-    "JOD": ("JD ", 3), "BHD": ("BD ", 3), "EUR": ("€", 2), "USD": ("$", 2), "GBP": ("£", 2),
-    "CHF": ("CHF ", 2), "CAD": ("CA$", 2),
-}
-DEFAULT_CURRENCY = "TND"
 
 
 # ---------- data ----------
@@ -82,35 +76,11 @@ def _convert_cents(db, path):
         raise
 
 
-def parse_amount(text, decimals=3):
-    """'1,234.5' -> 1234500 thousandths. Raises ValueError on bad or non-positive input."""
-    try:
-        d = Decimal(text.replace(",", "").strip())
-        if not d.is_finite():  # Decimal accepts "NaN" and "Infinity"
-            raise InvalidOperation
-        milli = int(d.quantize(Decimal(1).scaleb(-decimals)) * 1000)
-    except InvalidOperation:
-        raise ValueError("Amount must be a number, e.g. 42.50")
-    if milli <= 0:  # checked after rounding, so tiny amounts are rejected too
-        raise ValueError("Amount must be greater than zero")
-    return milli
-
-
 def parse_date(text):
     try:
         return dt.date.fromisoformat(text.strip()).isoformat()
     except ValueError:
         raise ValueError("Date must be YYYY-MM-DD, e.g. 2026-12-16")
-
-
-def plain(milli, currency=DEFAULT_CURRENCY):
-    """Just the number, for editing and CSV: 1234500 -> '1234.500'."""
-    return f"{milli / 1000:.{CURRENCIES[currency][1]}f}"
-
-
-def money(milli, currency=DEFAULT_CURRENCY):
-    symbol, decimals = CURRENCIES[currency]
-    return f"{'-' if milli < 0 else ''}{symbol}{abs(milli) / 1000:,.{decimals}f}"
 
 
 def get_currency(db):
@@ -131,7 +101,7 @@ def save(db, row, tx_id=None, repeat=False):
     repeat=True also adds it again every month from the following month on."""
     vals = (parse_date(row["date"]), row["description"].strip() or "(no description)",
             row["category"].strip() or "Other", row["method"].strip(), row["kind"],
-            parse_amount(row["amount"], CURRENCIES[get_currency(db)][1]), row["notes"].strip())
+            to_db(parse_amount(row["amount"], get_currency(db))), row["notes"].strip())
     if row["kind"] not in KINDS:
         raise ValueError("Type must be Income or Expense")
     if repeat:
@@ -159,6 +129,19 @@ def post_due(db, today=None):
         db.execute("UPDATE rule SET next_date=? WHERE id=?", (nxt, rid))
     db.commit()
     return added
+
+
+def get_entry(db, tx_id):
+    """(date, description, category, method, kind, amount, notes)"""
+    *start, milli, notes = db.execute("SELECT date,description,category,method,kind,milli,notes "
+                                      "FROM tx WHERE id=?", (tx_id,)).fetchone()
+    return *start, from_db(milli), notes
+
+
+def get_repeats(db):
+    """[(id, day, description, category, kind, amount, next date)]"""
+    return [(*r[:5], from_db(r[5]), r[6]) for r in db.execute(
+        "SELECT id,day,description,category,kind,milli,next_date FROM rule ORDER BY day")]
 
 
 def delete(db, tx_id):

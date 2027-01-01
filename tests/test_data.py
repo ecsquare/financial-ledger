@@ -7,39 +7,19 @@ import datetime as dt
 import sqlite3
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 from ledger import calc, data
 from tests import Database
 
 
-class Parsing(unittest.TestCase):
-    def test_amounts_become_thousandths(self):
-        for text, milli in (("42.50", 42500), ("1,234.5", 1234500), (" 7 ", 7000), ("12.875", 12875), ("0.001", 1)):
-            with self.subTest(text):
-                self.assertEqual(data.parse_amount(text), milli)
-
-    def test_bad_amounts_are_rejected(self):
-        for text in ("", "abc", "0", "-5", "0.0001", "NaN", "Infinity"):
-            with self.subTest(text), self.assertRaises(ValueError):
-                data.parse_amount(text)
-
+class Dates(unittest.TestCase):
     def test_dates(self):
         self.assertEqual(data.parse_date(" 2028-02-29 "), "2028-02-29")
         for text in ("", "31/12/2026", "2026-02-30", "2027-02-29"):
             with self.subTest(text), self.assertRaises(ValueError):
                 data.parse_date(text)
-
-    def test_money_format(self):
-        self.assertEqual(data.money(1234567), "DT 1,234.567")
-        self.assertEqual(data.money(-5), "-DT 0.005")
-        self.assertEqual(data.money(1234560, "EUR"), "€1,234.56")
-        self.assertEqual(data.plain(1234500), "1234.500")
-
-    def test_two_decimal_currencies_round_to_two(self):
-        self.assertEqual(data.parse_amount("12.876", 2), 12880)
-        with self.assertRaises(ValueError):
-            data.parse_amount("0.001", 2)
 
 
 class Entries(Database):
@@ -60,7 +40,14 @@ class Entries(Database):
         self.add(amount="20")
         self.add(amount="15", description="Edited", tx_id=1)
         self.assertEqual([(r[2], r[6]) for r in calc.rows_with_balance(self.db)],
-                         [("Edited", 15000), ("Shop", 20000)])
+                         [("Edited", 15), ("Shop", 20)])
+
+    def test_amounts_come_back_as_exact_decimals(self):
+        self.add(amount="12.875", repeat=True)
+        for amount in (data.get_entry(self.db, 1)[5], data.get_repeats(self.db)[0][5],
+                       calc.rows_with_balance(self.db)[0][6]):
+            self.assertIsInstance(amount, Decimal)
+            self.assertEqual(amount, Decimal("12.875"))
 
     def test_delete_removes_only_that_entry(self):
         self.add(date="2026-12-01")
@@ -187,7 +174,7 @@ class ExportAndReset(Database):
         data.reset(self.db, self.folder / "backup.db")
         self.assertEqual(data.post_due(self.db, dt.date(2028, 1, 1)), 0)  # no repeats come back
         self.add("2027-01-02", "5", "Income")
-        self.assertEqual(calc.rows_with_balance(self.db)[-1][8], 5000)
+        self.assertEqual(calc.rows_with_balance(self.db)[-1][8], 5)
 
     def test_nothing_is_erased_if_the_backup_fails(self):
         existing = self.folder / "backup.db"

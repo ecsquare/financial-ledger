@@ -6,7 +6,7 @@
 - Monthly repeating entries.
 - Spending chart by category.
 - Monthly line chart of money in and money out.
-- Amounts shown in a currency you choose, Tunisian dinar by default, with three decimals where used.
+- Choice of currency, Tunisian dinar by default, with three decimals where used.
 - Balance, totals and charts count only entries dated up to today.
 - CSV export.
 - Categories for family support, children, pets, gym and work.

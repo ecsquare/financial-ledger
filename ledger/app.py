@@ -2,11 +2,13 @@
 import calendar
 import datetime as dt
 import sqlite3
+from decimal import Decimal
 from pathlib import Path
 
 from .calc import balance_on, category_totals, monthly_totals, rows_with_balance, up_to
-from .data import (CAT_ICONS, CATEGORIES, CURRENCIES, DB_PATH, METHODS, connect, delete, get_currency,
-                   money, parse_date, plain, post_due, reset, save, set_currency, write_csv)
+from .currency import CURRENCIES, money, plain
+from .data import (CAT_ICONS, CATEGORIES, DB_PATH, METHODS, connect, delete, get_currency, get_entry,
+                   get_repeats, parse_date, post_due, reset, save, set_currency, write_csv)
 
 
 def run_app():
@@ -24,8 +26,8 @@ def run_app():
     db = connect()
     currency = {"code": get_currency(db)}
 
-    def cash(milli):
-        return money(milli, currency["code"])
+    def cash(amount):
+        return money(amount, currency["code"])
 
     def counted_rows():
         """What the cards and the spending chart add up: the current view, up to today."""
@@ -37,7 +39,7 @@ def run_app():
     KEY = "⌘" if MOD == "Command" else "Ctrl+"
     root.title("Financial Ledger")
     root.geometry("1250x780")
-    root.minsize(1050, 750)  # the form needs this height to show every field
+    root.minsize(1140, 750)  # room for the top bar, and for every field in the form
     root.configure(bg=BG)
     root.option_add("*Font", (FONT, 12))
     root.option_add("*TCombobox*Listbox.font", (FONT, 11))
@@ -153,7 +155,7 @@ def run_app():
     month_lbl = ttk.Label(top, style="Month.TLabel", width=15, anchor="center")
     month_lbl.pack(side="left", padx=4)
     ttk.Button(top, text="›", style="Nav.TButton", width=2, command=lambda: shift_month(1)).pack(side="left")
-    ttk.Button(top, text="This month", command=lambda: (view.update(year=today.year, month=today.month),
+    ttk.Button(top, text="This month", width=10, command=lambda: (view.update(year=today.year, month=today.month),
                                                         all_time.set(False), refresh())).pack(side="left", padx=(12, 4))
     ttk.Checkbutton(top, text="Show all time", variable=all_time, command=lambda: refresh()).pack(side="left", padx=8)
 
@@ -201,10 +203,26 @@ def run_app():
         refresh()
         flash("Ledger reset. You're starting from zero.", GREEN)
 
-    ttk.Button(top, text="Export CSV", command=export_csv).pack(side="right")
+    # packed from the right, search last, so a narrow window shortens the search box and nothing else
+    ttk.Button(top, text="Export CSV", width=10, command=export_csv).pack(side="right")
+    hide_btn = ttk.Button(top, width=5)
+    hide_btn.pack(side="right", padx=8)
+    cur_box = ttk.Combobox(top, values=list(CURRENCIES), width=5, state="readonly", style="Search.TCombobox")
+    cur_box.set(currency["code"])
+    cur_box.pack(side="right")
+
+    def pick_currency(_):
+        reset_form()  # an open edit still shows the old currency's decimals
+        set_currency(db, cur_box.get())
+        currency["code"] = cur_box.get()
+        cur_box.selection_clear()
+        refresh()
+
+    cur_box.bind("<<ComboboxSelected>>", pick_currency)
+    ttk.Label(top, text="Currency", foreground=MUTED, font=(FONT, 11)).pack(side="right", padx=(0, 4))
     search_entry = ttk.Entry(top, textvariable=search_var, width=24, style="Search.TEntry")
-    search_entry.pack(side="right", padx=(4, 12))
-    ttk.Label(top, text="Search", foreground=MUTED, font=(FONT, 11)).pack(side="right")
+    ttk.Label(top, text="Search", foreground=MUTED, font=(FONT, 11)).pack(side="left", padx=(4, 4))
+    search_entry.pack(side="left", fill="x", expand=True, padx=(0, 12))
 
     # ---- summary cards ----
     cards = ttk.Frame(root, padding=(16, 8))
@@ -250,10 +268,7 @@ def run_app():
         widget.pack(fill="x", pady=(2, 8))
         return widget
 
-    amount_lbl = ttk.Label(form, style="Muted.TLabel")
-    amount_lbl.pack(anchor="w")
-    amount_entry = ttk.Entry(form, textvariable=f["amount"], font=(FIG, 14), width=20)
-    amount_entry.pack(fill="x", pady=(2, 8))
+    amount_entry = field("Amount", ttk.Entry(form, textvariable=f["amount"], font=(FIG, 14), width=20))
     desc_entry = field("What was it?", ttk.Entry(form, textvariable=f["description"]))
     cat_box = field("Category", ttk.Combobox(form, textvariable=f["category"], values=CATEGORIES))
 
@@ -349,8 +364,8 @@ def run_app():
     tabs.pack(side="left", fill="both", expand=True, padx=(16, 0))
 
     cols = [("date", "Date", 100, "w"), ("description", "Description", 180, "w"),
-            ("category", "Category", 150, "w"), ("amount", "Amount", 125, "e"),
-            ("balance", "Balance", 125, "e"), ("method", "Paid with", 110, "w"), ("notes", "Notes", 140, "w")]
+            ("category", "Category", 150, "w"), ("amount", "Amount", 110, "e"),
+            ("balance", "Balance", 110, "e"), ("method", "Paid with", 110, "w"), ("notes", "Notes", 140, "w")]
     lf = ttk.Frame(tabs)
     tree = ttk.Treeview(lf, columns=[c[0] for c in cols], show="headings", selectmode="extended")
     for key, title, w, anchor in cols:
@@ -358,19 +373,7 @@ def run_app():
         tree.column(key, width=w, minwidth=60, anchor=anchor, stretch=key in ("description", "notes"))
     lbar = ttk.Frame(lf, padding=(10, 8))
     lbar.pack(side="bottom", fill="x")
-    ttk.Label(lbar, text="Currency", foreground=MUTED, font=(FONT, 11)).pack(side="left")
-    cur_box = ttk.Combobox(lbar, values=list(CURRENCIES), width=5, state="readonly", style="Search.TCombobox")
-    cur_box.set(currency["code"])
-    cur_box.pack(side="left", padx=8)
-
-    def pick_currency(_):
-        set_currency(db, cur_box.get())
-        currency["code"] = cur_box.get()
-        cur_box.selection_clear()
-        refresh()
-
-    cur_box.bind("<<ComboboxSelected>>", pick_currency)
-    ttk.Label(lbar, text="Grey = upcoming, not counted yet", foreground=MUTED, font=(FONT, 11)).pack(side="left", padx=8)
+    ttk.Label(lbar, text="Grey = upcoming, not counted yet", foreground=MUTED, font=(FONT, 11)).pack(side="left")
     ttk.Button(lbar, text="Reset…", style="Danger.TButton", command=reset_ledger).pack(side="right")
     sb = ttk.Scrollbar(lf, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=sb.set)
@@ -448,15 +451,13 @@ def run_app():
             hide_btn.configure(text="Hide")
         refresh()
 
-    hide_btn = ttk.Button(top, command=toggle_private)
-    hide_btn.pack(side="right", padx=(0, 12))
+    hide_btn.configure(command=toggle_private)
 
     def on_select(_):
         sel = tree.selection()
         if len(sel) != 1:
             return
-        r = db.execute("SELECT date,description,category,method,kind,milli,notes FROM tx WHERE id=?",
-                       (int(sel[0]),)).fetchone()
+        r = get_entry(db, int(sel[0]))
         for k, v in zip(("date", "description", "category", "method"), r):
             f[k].set(v)
         f["amount"].set(plain(r[5], currency["code"]))
@@ -492,7 +493,7 @@ def run_app():
         total, top_v = sum(v for _, v in tot), tot[0][1]
         chart.create_text(24, 26, anchor="w", text=f"Spending by category — {cash(total)} in total",
                           font=(FIG, 14, "bold"), fill=TEXT)
-        label_w, bar_x, bar_max = 210, 234, max(w - 234 - 185, 100)
+        label_w, bar_x, bar_max = 210, 234, max(w - 234 - 170, 100)
         palette = ["#7B1E3A", "#94354F", "#AD5269", "#C47A8B", "#D9A5B0"]
         bars = []
         for i, (cat, v) in enumerate(tot):
@@ -500,7 +501,7 @@ def run_app():
             chart.create_text(24 + label_w - 8, y, anchor="e", text=f"{cat}  {CAT_ICONS.get(cat, '📦')}",
                               font=(FONT, 12), fill=TEXT)
             chart.create_rectangle(bar_x, y - 10, bar_x + bar_max, y + 10, fill=CARD, outline="")
-            full = max(bar_max * v / top_v, 3)
+            full = max(bar_max * float(v / top_v), 3)
             bar = chart.create_rectangle(bar_x, y - 10, bar_x + (3 if animate else full), y + 10,
                                          fill=palette[min(i, len(palette) - 1)], outline="")
             bars.append((bar, y, full))
@@ -528,7 +529,7 @@ def run_app():
     # ---- money in vs money out, month by month ----
     LINE_IN, LINE_OUT = "#3DA866", "#B01030"  # picked to stay distinct for colour-blind readers
     SAVED, OVERSPENT = "#E3F3E9", "#F0BDC9"
-    PLOT_L, PLOT_T, PLOT_B = 88, 84, 52
+    PLOT_L, PLOT_T, PLOT_B = 76, 84, 52
     trend_data = {"months": [], "slot": 1, "y": None}
 
     def draw_trend():
@@ -551,15 +552,15 @@ def run_app():
             t = trend.create_text(x + 20, 54, anchor="w", text=label, font=(FONT, 11), fill=MUTED)
             x = trend.bbox(t)[2] + 16
 
-        top_v = max(max(i, o) for _, i, o in data) or 1000
+        top_v = max(max(i, o) for _, i, o in data) or Decimal(1)
         raw = top_v / 4
         mag = 10 ** (len(str(int(raw))) - 1)
-        step = next(s * mag for s in (1, 2, 2.5, 5, 10) if s * mag >= raw)
+        step = next(s * mag for s in (1, 2, Decimal("2.5"), 5, 10) if s * mag >= raw)
         ticks = [step * n for n in range(5) if step * (n - 1) < top_v]
         base, right = h - PLOT_B, w - 24
-        scale = (base - PLOT_T) / ticks[-1]
+        scale = (base - PLOT_T) / float(ticks[-1])
         slot = trend_data["slot"] = (right - PLOT_L) / len(data)
-        y_of = trend_data["y"] = lambda v: base - v * scale
+        y_of = trend_data["y"] = lambda v: base - float(v) * scale
         pts = [(PLOT_L + slot * (n + 0.5), y_of(i), y_of(o)) for n, (_, i, o) in enumerate(data)]
 
         def shade(*corners, saved):
@@ -579,7 +580,7 @@ def run_app():
             y = y_of(v)
             trend.create_line(PLOT_L, y, right, y, fill=RULE2 if v == 0 else RULE)
             trend.create_text(PLOT_L - 10, y, anchor="e", fill=MUTED, font=(FONT, 11),
-                              text=cash(v).split(".")[0] if step >= 1000 and step % 1000 == 0 else cash(v))
+                              text=cash(v).split(".")[0] if step % 1 == 0 else cash(v))
 
         for k, color in ((2, LINE_OUT), (1, LINE_IN)):
             if len(pts) > 1:
@@ -630,18 +631,18 @@ def run_app():
     shown = {}  # card key -> (amount currently displayed, pending after id)
 
     def count_to(key, target, color):
-        start, job = shown.get(key, (0, None))
+        start, job = shown.get(key, (Decimal(0), None))
         if job:
             root.after_cancel(job)
         if private.get():
             card_vals[key].configure(text="•••••", foreground=MUTED)
-            shown[key] = (0, None)  # revealing counts up from zero
+            shown[key] = (Decimal(0), None)  # revealing counts up from zero
             return
         t0 = time.perf_counter()
 
         def step():
             p = min((time.perf_counter() - t0) / 0.45, 1)
-            v = round(start + (target - start) * (1 - (1 - p) ** 3))
+            v = start + (target - start) * Decimal(1 - (1 - p) ** 3)
             card_vals[key].configure(text=cash(v), foreground=color)
             shown[key] = (v, root.after(16, step) if p < 1 else None)
 
@@ -650,7 +651,6 @@ def run_app():
     def refresh(*_):
         if post_due(db):
             flash("Added this month's repeating entries", GREEN)
-        amount_lbl.configure(text=f"Amount ({CURRENCIES[currency['code']][0].strip()})")
         today_iso = dt.date.today().isoformat()
         mk = month_key()
         month_lbl.configure(text="All time" if mk == "All"
@@ -659,7 +659,7 @@ def run_app():
         cat_box["values"] = CATEGORIES + sorted(set(used) - set(CATEGORIES))
 
         rtree.delete(*rtree.get_children())
-        for r in db.execute("SELECT id,day,description,category,kind,milli,next_date FROM rule ORDER BY day"):
+        for r in get_repeats(db):
             sign = "+" if r[4] == "Income" else "−"
             rtree.insert("", "end", iid=str(r[0]), tags=(r[4],), values=(
                 r[1], r[2], f"{CAT_ICONS.get(r[3], '📦')}  {r[3]}", f"{sign}{cash(r[5])}", r[6]))
