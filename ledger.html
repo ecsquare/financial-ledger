@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger</title>
+<style>
+  :root {
+    --paper: #EEF2E6;
+    --panel: #E3EAD9;
+    --line: #F6F8F1;
+    --rule: #C5D4BB;
+    --rule-strong: #9DB894;
+    --ink: #1E2B3C;
+    --ink-soft: #586862;
+    --red: #B42318;
+    --binding: #2F5D46;
+    --binding-ink: #F3F6EE;
+    --fresh: #D3E4C3;
+    --figures: "Iowan Old Style", Charter, Georgia, serif;
+    --ui: "Avenir Next", Avenir, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.45 var(--ui);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--binding); outline-offset: 2px; }
+  .fig { font-family: var(--figures); font-variant-numeric: lining-nums tabular-nums; }
+  .red { color: var(--red); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  .app { display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
+
+  /* ---- statement panel ---- */
+  aside {
+    background: var(--panel);
+    border-right: 4px double var(--rule-strong);
+    padding: 28px 28px 40px;
+    overflow-y: auto;
+  }
+  .brand { font: 600 20px/1 var(--figures); margin: 0 0 40px; letter-spacing: .01em; }
+  .label { margin: 0 0 6px; color: var(--ink-soft); }
+  .total {
+    display: inline-block;
+    margin: 0 0 22px;
+    font-size: 52px; line-height: 1;
+    padding-bottom: 8px;
+    border-bottom: 4px double currentColor;
+  }
+  .lines { margin: 0; }
+  .lines div {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 9px 0; border-bottom: 1px solid var(--rule);
+  }
+  .lines dt { color: var(--ink-soft); }
+  .lines dd { margin: 0; font-size: 19px; }
+  .lines div.carried { border-bottom: 0; }
+  .lines div.carried dt { color: var(--ink); font-weight: 600; }
+
+  .where h2 { font: 600 19px/1.2 var(--figures); margin: 44px 0 10px; }
+  .where ol { list-style: none; margin: 0; padding: 0; }
+  .cat {
+    display: grid; grid-template-columns: 1fr auto; gap: 2px 12px;
+    width: 100%; padding: 9px 6px; margin: 0 -6px; width: calc(100% + 12px);
+    background: none; border: 0; border-radius: 6px; text-align: left; cursor: pointer;
+  }
+  .cat:hover { background: rgba(47, 93, 70, .07); }
+  .cat[aria-pressed="true"] { background: rgba(47, 93, 70, .14); }
+  .cat .amt { font-size: 16px; }
+  .cat .pct { color: var(--ink-soft); font-size: 13px; }
+  .bar { grid-column: 1 / -1; height: 4px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--red); }
+  .quiet { color: var(--ink-soft); margin: 6px 0; }
+
+  /* ---- ledger ---- */
+  main { display: flex; flex-direction: column; min-width: 0; }
+  .bar-top {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 20px 32px 18px;
+  }
+  .period { display: flex; align-items: center; gap: 6px; margin-right: 10px; }
+  .period h1 { font: 600 30px/1 var(--figures); margin: 0 6px; min-width: 250px; }
+  .spacer { flex: 1; }
+  .btn {
+    padding: 7px 14px; font-size: 14px; font-weight: 600;
+    background: transparent; border: 1px solid var(--rule-strong); border-radius: 6px; cursor: pointer;
+  }
+  .btn:hover { background: rgba(47, 93, 70, .08); }
+  .btn[aria-pressed="true"], .btn.primary { background: var(--binding); border-color: var(--binding); color: var(--binding-ink); }
+  .btn.primary:hover { background: #254b38; }
+  .btn.arrow { width: 36px; padding: 4px 0; font: 400 22px/1 var(--figures); }
+  .btn.danger { color: var(--red); border-color: transparent; }
+  .btn.danger.armed { background: var(--red); color: #fff; }
+  input[type="search"] {
+    width: 230px; padding: 7px 12px; background: var(--line);
+    border: 1px solid var(--rule-strong); border-radius: 6px;
+  }
+
+  .sheet { flex: 1; overflow: auto; padding: 0 32px 40px; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  th {
+    position: sticky; top: 0; z-index: 2; background: var(--paper);
+    text-align: left; font-size: 13px; font-weight: 600; color: var(--ink-soft);
+    padding: 10px 10px 8px; border-bottom: 2px solid var(--rule-strong);
+  }
+  td {
+    height: 46px; padding: 0 10px; border-bottom: 1px solid var(--rule);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
+  }
+  .num { text-align: right; font-family: var(--figures); font-variant-numeric: lining-nums tabular-nums; font-size: 17px; }
+  th.num { font-family: var(--ui); font-size: 13px; }
+  .num.money-in { border-left: 4px double var(--rule-strong); }
+  .num.money-out, .num.bal { border-left: 1px solid var(--rule); }
+  .num.bal { border-left: 4px double var(--rule-strong); }
+  td.date { color: var(--ink-soft); }
+  .note { display: block; font-size: 12.5px; color: var(--ink-soft); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+  #rows tr { cursor: pointer; }
+  #rows tr:hover td { background: rgba(255, 255, 255, .4); }
+  #rows tr.fresh td { animation: dry 1.8s ease-out; }
+  @keyframes dry { from { background: var(--fresh); } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { #rows tr.fresh td { animation: none; } }
+
+  /* the blank line you write on, and rows being edited */
+  tr.editor td { background: var(--line); height: 58px; border-bottom: 2px solid var(--rule-strong); }
+  tr.editor input {
+    width: 100%; padding: 5px 0; background: transparent;
+    border: 0; border-bottom: 1px solid var(--rule); border-radius: 0;
+  }
+  tr.editor input:focus { outline: none; border-bottom: 2px solid var(--binding); padding-bottom: 4px; }
+  tr.editor input::placeholder { color: #8C9C93; }
+  tr.editor input.note-in { font-size: 12.5px; padding: 1px 0 3px; border-bottom-color: transparent; }
+  tr.editor .num input { text-align: right; font-family: var(--figures); font-size: 17px; }
+  tr.editor input[type="date"] { font-size: 14px; }
+  tr.editor td.act { overflow: visible; text-align: right; padding-right: 0; }
+  tr.tools td { background: var(--line); height: 44px; border-bottom: 2px solid var(--rule-strong); }
+  .tools-in { display: flex; align-items: center; gap: 10px; }
+  .hint { color: var(--ink-soft); font-size: 13px; margin-right: auto; }
+  #msg td { height: auto; padding: 8px 10px; border-bottom: 0; color: var(--red); white-space: normal; }
+  #msg.ok td { color: var(--binding); }
+  .empty td { height: 120px; text-align: center; color: var(--ink-soft); white-space: normal; cursor: default; }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; height: auto; }
+    aside { border-right: 0; border-bottom: 4px double var(--rule-strong); }
+    .sheet { overflow-x: auto; padding: 0 16px 32px; }
+    .bar-top { padding: 16px; }
+    table { min-width: 860px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <p class="brand">Ledger</p>
+    <p class="label" id="left-label">Left over</p>
+    <p class="total fig" id="left">0.00</p>
+    <dl class="lines">
+      <div><dt>Money in</dt><dd class="fig" id="in">0.00</dd></div>
+      <div><dt>Money out</dt><dd class="fig red" id="out">0.00</dd></div>
+      <div class="carried"><dt>Balance to date</dt><dd class="fig" id="bal">0.00</dd></div>
+    </dl>
+    <section class="where">
+      <h2>Where it went</h2>
+      <ol id="spend"></ol>
+    </section>
+  </aside>
+
+  <main>
+    <div class="bar-top">
+      <div class="period">
+        <button class="btn arrow" id="prev" aria-label="Previous month">‹</button>
+        <h1 id="period">Ledger</h1>
+        <button class="btn arrow" id="next" aria-label="Next month">›</button>
+      </div>
+      <button class="btn" id="this-month">This month</button>
+      <button class="btn" id="all-time" aria-pressed="false">All time</button>
+      <span class="spacer"></span>
+      <label class="sr" for="search">Search entries</label>
+      <input type="search" id="search" placeholder="Search entries">
+      <button class="btn" id="export">Export to CSV</button>
+    </div>
+
+    <div class="sheet">
+      <table>
+        <colgroup>
+          <col style="width:132px"><col><col style="width:170px"><col style="width:130px">
+          <col style="width:116px"><col style="width:116px"><col style="width:128px"><col style="width:92px">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Date</th><th>Description</th><th>Category</th><th>Paid with</th>
+            <th class="num money-in">In</th><th class="num money-out">Out</th><th class="num bal">Balance</th>
+            <th><span class="sr">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody id="entry"></tbody>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<datalist id="cats"></datalist>
+<datalist id="methods"></datalist>
+
+<script>
+const token = location.hash.slice(1);
+const $ = id => document.getElementById(id);
+const nf = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = c => (c < 0 ? "−" : "") + nf.format(Math.abs(c) / 100);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+
+const view = { month: todayISO().slice(0, 7), all: false, q: "", editing: null, fresh: null, data: null };
+const monthKey = () => view.all ? "All" : view.month;
+const monthName = (m, opts = { month: "long", year: "numeric" }) =>
+  new Date(m + "-01T00:00").toLocaleDateString("en-GB", opts);
+const fmtDate = iso => new Date(iso + "T00:00").toLocaleDateString("en-GB",
+  view.all ? { day: "numeric", month: "short", year: "numeric" } : { weekday: "short", day: "numeric" });
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "X-Token": token, "Content-Type": "application/json" } });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || "Something went wrong. Try again.");
+  return body;
+}
+
+async function load() {
+  view.data = await api(`/api/state?month=${monthKey()}&q=${encodeURIComponent(view.q)}`);
+  render();
+}
+
+function editorCells(d, isNew) {
+  const amt = d.cents ? (d.cents / 100).toFixed(2) : "";
+  return `
+    <td><input type="date" name="date" value="${esc(d.date || todayISO())}" aria-label="Date"></td>
+    <td><input name="description" value="${esc(d.description)}" placeholder="What was it?" aria-label="Description">
+        <input name="notes" class="note-in" value="${esc(d.notes)}" placeholder="Add a note" aria-label="Note"></td>
+    <td><input name="category" list="cats" value="${esc(d.category)}" placeholder="Category" aria-label="Category"></td>
+    <td><input name="method" list="methods" value="${esc(d.method)}" placeholder="Paid with" aria-label="Paid with"></td>
+    <td class="num money-in"><input name="in" inputmode="decimal" value="${d.kind === "Income" ? amt : ""}" placeholder="0.00" aria-label="Money in"></td>
+    <td class="num money-out"><input name="out" inputmode="decimal" value="${d.kind === "Expense" ? amt : ""}" placeholder="0.00" aria-label="Money out"></td>
+    <td class="num bal">${d.balance != null ? money(d.balance) : ""}</td>
+    <td class="act"><button class="btn primary" data-act="save">${isNew ? "Add" : "Save"}</button></td>`;
+}
+
+function readEditor(tr) {
+  const v = n => tr.querySelector(`[name="${n}"]`).value.trim();
+  const i = v("in"), o = v("out");
+  if (i && o) throw new Error("Fill in either In or Out, not both.");
+  if (!i && !o) throw new Error("Enter an amount in In or Out.");
+  return { date: v("date"), description: v("description"), category: v("category"), method: v("method"),
+           notes: v("notes"), kind: i ? "Income" : "Expense", amount: i || o };
+}
+
+function wireEditor(tr, id) {
+  // typing in one money column clears the other: an entry is either in or out
+  const inEl = tr.querySelector('[name="in"]'), outEl = tr.querySelector('[name="out"]');
+  inEl.addEventListener("input", () => { if (inEl.value) outEl.value = ""; });
+  outEl.addEventListener("input", () => { if (outEl.value) inEl.value = ""; });
+  tr.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); submit(tr, id); }
+    if (e.key === "Escape") { id ? cancelEdit() : resetEntry(); }
+  });
+  tr.querySelector('[data-act="save"]').addEventListener("click", () => submit(tr, id));
+}
+
+async function submit(tr, id) {
+  let tx;
+  try {
+    tx = readEditor(tr);
+    const res = await api("/api/tx", { method: "POST", body: JSON.stringify({ ...tx, id }) });
+    view.fresh = res.id;
+  } catch (err) { return say(err.message); }
+  if (!view.all) view.month = tx.date.slice(0, 7);  // show the month the entry landed in
+  view.editing = null;
+  say(id ? "Changes saved." : `Added ${tx.kind === "Income" ? "money in" : "money out"} of ${nf.format(+tx.amount.replace(/,/g, ""))}.`, true);
+  if (!id) resetEntry(false);
+  await load();
+}
+
+function say(text, ok = false) {
+  const tr = $("msg");
+  if (!tr) return;
+  tr.className = ok ? "ok" : "";
+  tr.firstElementChild.textContent = text;
+  clearTimeout(say.t);
+  if (ok) say.t = setTimeout(() => (tr.firstElementChild.textContent = ""), 3500);
+}
+
+function resetEntry(focus = true) {
+  const keepDate = $("entry").querySelector('[name="date"]')?.value;
+  $("entry").innerHTML = `<tr class="editor" id="entry-row">${editorCells({ date: keepDate })}</tr>
+                          <tr id="msg"><td colspan="8" role="status" aria-live="polite"></td></tr>`;
+  wireEditor($("entry-row"), null);
+  if (focus) $("entry-row").querySelector('[name="description"]').focus();
+}
+
+function cancelEdit() { view.editing = null; render(); }
+
+function render() {
+  const d = view.data;
+  const label = view.all ? "all time" : monthName(view.month, { month: "long" });
+  $("period").textContent = view.all ? "All time" : monthName(view.month);
+  $("all-time").setAttribute("aria-pressed", view.all);
+  $("left-label").textContent = `Left over in ${label}`;
+  const left = d.money_in - d.money_out;
+  $("left").textContent = money(left);
+  $("left").classList.toggle("red", left < 0);
+  $("in").textContent = money(d.money_in);
+  $("out").textContent = money(d.money_out);
+  $("bal").textContent = money(d.balance_to_date);
+  $("bal").classList.toggle("red", d.balance_to_date < 0);
+  $("cats").innerHTML = d.categories.map(c => `<option value="${esc(c)}">`).join("");
+  $("methods").innerHTML = d.methods.map(m => `<option value="${esc(m)}">`).join("");
+
+  const top = d.spending[0]?.[1] || 1;
+  $("spend").innerHTML = d.spending.length ? d.spending.map(([c, v]) => `
+    <li><button class="cat" data-cat="${esc(c)}" aria-pressed="${view.q === c}">
+      <span>${esc(c)}</span><span class="amt fig">${money(v)}</span>
+      <span class="bar"><span style="width:${(v / top) * 100}%"></span></span>
+      <span class="pct">${Math.round((v / d.money_out) * 100)}% of money out</span>
+    </button></li>`).join("")
+    : `<li class="quiet">Nothing spent in ${label} yet.</li>`;
+
+  const rows = $("rows");
+  if (!d.rows.length) {
+    rows.innerHTML = `<tr class="empty"><td colspan="8">${view.q
+      ? `Nothing in ${label} matches “${esc(view.q)}”.`
+      : `No entries for ${label} yet. Write the first one on the line above.`}</td></tr>`;
+    return;
+  }
+  rows.innerHTML = d.rows.map(r => r.id === view.editing
+    ? `<tr class="editor" data-id="${r.id}">${editorCells(r)}</tr>
+       <tr class="tools"><td colspan="8"><div class="tools-in">
+         <span class="hint">Press Enter to save or Esc to cancel.</span>
+         <button class="btn" data-act="cancel">Cancel</button>
+         <button class="btn danger" data-act="delete">Delete entry</button></div></td></tr>`
+    : `<tr data-id="${r.id}" class="${r.id === view.fresh ? "fresh" : ""}" tabindex="0">
+         <td class="date">${fmtDate(r.date)}</td>
+         <td>${esc(r.description)}${r.notes ? `<span class="note">${esc(r.notes)}</span>` : ""}</td>
+         <td>${esc(r.category)}</td>
+         <td>${esc(r.method)}</td>
+         <td class="num money-in">${r.kind === "Income" ? money(r.cents) : ""}</td>
+         <td class="num money-out red">${r.kind === "Expense" ? money(r.cents) : ""}</td>
+         <td class="num bal ${r.balance < 0 ? "red" : ""}">${money(r.balance)}</td>
+         <td></td>
+       </tr>`).join("");
+  view.fresh = null;
+
+  const ed = rows.querySelector("tr.editor");
+  if (ed) {
+    const id = +ed.dataset.id;
+    wireEditor(ed, id);
+    rows.querySelector('[data-act="cancel"]').onclick = cancelEdit;
+    const del = rows.querySelector('[data-act="delete"]');
+    del.onclick = async () => {
+      if (!del.classList.contains("armed")) {  // first click arms, second click deletes
+        del.classList.add("armed"); del.textContent = "Click again to delete";
+        return;
+      }
+      await api(`/api/tx/${id}`, { method: "DELETE" });
+      view.editing = null;
+      say("Entry deleted.", true);
+      load();
+    };
+    ed.querySelector('[name="description"]').focus();
+  }
+}
+
+$("rows").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-id]");
+  if (!tr || tr.classList.contains("editor") || view.editing === +tr.dataset.id) return;
+  view.editing = +tr.dataset.id;
+  render();
+});
+$("rows").addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.matches("tr[data-id]:not(.editor)")) e.target.click();
+});
+$("spend").addEventListener("click", e => {
+  const b = e.target.closest(".cat");
+  if (!b) return;
+  view.q = view.q === b.dataset.cat ? "" : b.dataset.cat;
+  $("search").value = view.q;
+  load();
+});
+
+function shift(step) {
+  const [y, m] = view.month.split("-").map(Number);
+  const d = new Date(y, m - 1 + step, 1);
+  view.month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  view.all = false; view.editing = null;
+  load();
+}
+$("prev").onclick = () => shift(-1);
+$("next").onclick = () => shift(1);
+$("this-month").onclick = () => { view.month = todayISO().slice(0, 7); view.all = false; load(); };
+$("all-time").onclick = () => { view.all = !view.all; load(); };
+let searchTimer;
+$("search").addEventListener("input", e => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { view.q = e.target.value.trim(); load(); }, 150);
+});
+$("export").onclick = async () => {
+  try {
+    const { path } = await api("/api/export", { method: "POST", body: JSON.stringify({ month: monthKey(), q: view.q }) });
+    say(`Exported to ${path.replace(/^.*\/(Downloads\/)/, "$1")}.`, true);
+  } catch (err) { say(err.message); }
+};
+
+resetEntry();
+load().catch(err => say(err.message));
+</script>
+</body>
+</html>
