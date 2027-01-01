@@ -23,7 +23,7 @@ The examples use `0.1.0`. Replace it with your version.
    ```sh
    git fetch origin
    git switch -c docs/release-0.1.0 origin/develop
-   python3 ledger.py --test
+   python3 -m unittest -v
    ```
 
 2. Open the app and check that you can add, edit, delete and export an entry. Use a separate

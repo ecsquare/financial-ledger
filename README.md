@@ -74,7 +74,7 @@ Then download and start the app:
 ```sh
 git clone https://github.com/ecsquare/financial-ledger.git
 cd financial-ledger
-python3 ledger.py
+python3 -m ledger
 ```
 
 On macOS you can also double-click `Financial Ledger.command`.
@@ -92,7 +92,7 @@ On macOS you can also double-click `Financial Ledger.command`.
 
 ## Your data
 
-Everything is saved in `ledger.db`, next to `ledger.py`. The app makes no network connections.
+Everything is saved in `ledger.db`, in the project folder. The app makes no network connections.
 
 - **Back up:** close the app and copy `ledger.db` somewhere safe.
 - **Not encrypted:** hiding amounts only covers the screen. Anyone who can open the file can read it.
@@ -102,9 +102,11 @@ Everything is saved in `ledger.db`, next to `ledger.py`. The app makes no networ
 
 | File | Purpose |
 |---|---|
-| `ledger.py` | The whole app, including its self-check (`python3 ledger.py --test`) |
+| `ledger/app.py` | The window |
+| `ledger/data.py` | Database and calculations |
+| `tests/` | Tests (`python3 -m unittest -v`) |
 | `Financial Ledger.command` | macOS launcher |
-| `ledger.html` | A browser interface that isn't connected to the app at the moment |
+| `prototypes/ledger.html` | A browser interface that isn't connected to the app at the moment |
 | `docs/images/` | Pictures used on this page |
 
 ## Contributing
