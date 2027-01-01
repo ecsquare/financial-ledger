@@ -97,8 +97,8 @@ class Currency(Database):
         with tempfile.TemporaryDirectory() as folder:
             data.reset(self.db, Path(folder) / "backup.db")
         data.set_currency(self.db, "EUR")
-        self.add(amount="12.876")
-        self.assertEqual(data.get_entry(self.db, 1)[5], Decimal("12.88"))
+        self.add(amount="12.87")
+        self.assertEqual(data.get_entry(self.db, 1)[5], Decimal("12.87"))
 
 
 class OldLedgers(unittest.TestCase):

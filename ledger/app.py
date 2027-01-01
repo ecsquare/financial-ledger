@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from .calc import balance_on, category_totals, monthly_totals, rows_with_balance, up_to
-from .currency import CURRENCIES, money, plain
+from .currency import CURRENCIES, is_amount_so_far, money, plain
 from .data import (CAT_ICONS, CATEGORIES, DB_PATH, METHODS, connect, delete, get_currency, get_entry,
                    get_repeats, is_empty, parse_date, post_due, reset, save, set_currency, write_csv)
 
@@ -277,6 +277,22 @@ def run_app():
         return widget
 
     amount_entry = field("Amount", ttk.Entry(form, textvariable=f["amount"], font=(FIG, 14), width=20))
+
+    def check_amount(text):
+        ok = is_amount_so_far(text, currency["code"])
+        if not ok:
+            flash(f"Amount takes numbers only, with up to {CURRENCIES[currency['code']]} decimals.", MUTED)
+        return ok
+
+    def comma_is_point(e):  # many keyboards use a comma for decimals
+        if e.char == ",":
+            if amount_entry.selection_present():
+                amount_entry.delete("sel.first", "sel.last")
+            amount_entry.insert("insert", ".")
+            return "break"
+
+    amount_entry.configure(validate="key", validatecommand=(root.register(check_amount), "%P"))
+    amount_entry.bind("<Key>", comma_is_point)
     desc_entry = field("What was it?", ttk.Entry(form, textvariable=f["description"]))
     cat_box = field("Category", ttk.Combobox(form, textvariable=f["category"], values=CATEGORIES))
 

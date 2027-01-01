@@ -1,5 +1,6 @@
 """Currency settings, and turning amounts into text and back. All money is Decimal."""
-from decimal import Decimal, InvalidOperation
+import re
+from decimal import Decimal
 
 # ---- configuration ----
 DEFAULT_CURRENCY = "TND"  # for new ledgers; fixed once a ledger has entries
@@ -9,16 +10,18 @@ CURRENCIES = {  # code: decimals, three at most (see to_db)
 }
 
 
+def is_amount_so_far(text, currency=DEFAULT_CURRENCY):
+    """Whether text could be an amount being typed: digits, one point, no extra decimals."""
+    return re.fullmatch(rf"[0-9]{{0,12}}(\.[0-9]{{0,{CURRENCIES[currency]}}})?", text) is not None
+
+
 def parse_amount(text, currency=DEFAULT_CURRENCY):
-    """'1,234.5' -> Decimal('1234.500'). Raises ValueError on bad or non-positive input."""
-    try:
-        amount = Decimal(text.replace(",", "").strip())
-        if not amount.is_finite():  # Decimal accepts "NaN" and "Infinity"
-            raise InvalidOperation
-        amount = amount.quantize(Decimal(1).scaleb(-CURRENCIES[currency]))
-    except InvalidOperation:
-        raise ValueError("Amount must be a number, e.g. 42.50")
-    if amount <= 0:  # checked after rounding, so tiny amounts are rejected too
+    """'1234.5' -> Decimal('1234.5'). Raises ValueError unless it's a plain number above zero."""
+    text = text.strip()
+    if not is_amount_so_far(text, currency) or not text.strip("."):
+        raise ValueError(f"Amount must be a number with up to {CURRENCIES[currency]} decimals, e.g. 42.50")
+    amount = Decimal(text)
+    if amount <= 0:
         raise ValueError("Amount must be greater than zero")
     return amount
 
