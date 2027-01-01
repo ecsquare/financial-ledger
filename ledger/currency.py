@@ -2,7 +2,7 @@
 from decimal import Decimal, InvalidOperation
 
 # ---- configuration ----
-DEFAULT_CURRENCY = "TND"  # used until another one is picked in the app
+DEFAULT_CURRENCY = "TND"  # for new ledgers; fixed once a ledger has entries
 CURRENCIES = {  # code: decimals, three at most (see to_db)
     "TND": 3, "DZD": 2, "LYD": 3, "MAD": 2, "KWD": 3, "JOD": 3, "BHD": 3,
     "EUR": 2, "USD": 2, "GBP": 2, "CHF": 2, "CAD": 2,

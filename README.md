@@ -24,11 +24,8 @@ in the pictures are made up.
 
 - **Totals at a glance:** money in, money out, what's left over, and your balance today.
 - **Always as of today:** entries with a later date are listed in grey and only count once their day comes.
-- **Your currency:** Tunisian dinar by default, exact to the millime. Choose another one at the top of the window.
-  This changes how amounts are shown and doesn't convert them.
-- **Running balance:** every row shows your balance after that entry.
-- **Month by month:** step through months with the arrows, or tick **Show all time**.
-- **Search:** filter by description, category, payment method or note. The totals and chart follow.
+- **Your currency:** Tunisian dinar by default, exact to the millime. Choose another one at the top of the
+  window before your first entry. After that it's fixed, so different currencies never mix.
 
 ### Add and edit quickly
 
@@ -80,6 +77,8 @@ Google Sheets.
 1. Choose where to save a CSV of every entry. If you cancel, nothing is erased.
 2. Confirm how many entries and monthly repeats will be erased.
 3. The app keeps a full backup, `ledger-backup-<date>-<time>.db`, then clears everything.
+
+After a reset you can also choose another currency.
 
 To undo a reset, close the app, move the current `ledger.db` somewhere safe and rename the
 backup to `ledger.db`. To remove your old data for good, delete both the backup and the CSV.

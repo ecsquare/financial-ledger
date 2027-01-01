@@ -42,6 +42,9 @@ def connect(path=DB_PATH):
         milli INTEGER NOT NULL CHECK (milli > 0),
         notes TEXT NOT NULL DEFAULT '')""")
     db.execute("CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    # saved in the file, so editing DEFAULT_CURRENCY later can't relabel an existing ledger
+    db.execute("INSERT OR IGNORE INTO setting VALUES ('currency', ?)", (DEFAULT_CURRENCY,))
+    db.commit()
     # monthly repeats: `day` is the original day of month, so 31st -> Feb 28 -> Mar 31
     db.execute("""CREATE TABLE IF NOT EXISTS rule (
         id INTEGER PRIMARY KEY,
@@ -84,15 +87,20 @@ def parse_date(text):
 
 
 def get_currency(db):
-    row = db.execute("SELECT value FROM setting WHERE key='currency'").fetchone()
-    return row[0] if row else DEFAULT_CURRENCY
+    return db.execute("SELECT value FROM setting WHERE key='currency'").fetchone()[0]
+
+
+def is_empty(db):
+    return not db.execute("SELECT EXISTS (SELECT 1 FROM tx) OR EXISTS (SELECT 1 FROM rule)").fetchone()[0]
 
 
 def set_currency(db, code):
-    """Changes the label only. Amounts are not converted."""
+    """Only while the ledger is empty, so amounts in different currencies never mix."""
     if code not in CURRENCIES:
         raise ValueError("Unknown currency")
-    db.execute("INSERT OR REPLACE INTO setting VALUES ('currency', ?)", (code,))
+    if not is_empty(db):
+        raise ValueError("The currency is fixed once you have entries. Reset the ledger to change it.")
+    db.execute("UPDATE setting SET value=? WHERE key='currency'", (code,))
     db.commit()
 
 

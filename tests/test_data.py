@@ -72,7 +72,7 @@ class Entries(Database):
 
 
 class Currency(Database):
-    def test_starts_as_tunisian_dinar_and_remembers_the_choice(self):
+    def test_starts_as_tunisian_dinar_and_can_change_while_empty(self):
         self.assertEqual(data.get_currency(self.db), "TND")
         data.set_currency(self.db, "USD")
         data.set_currency(self.db, "GBP")
@@ -82,6 +82,23 @@ class Currency(Database):
         with self.assertRaises(ValueError):
             data.set_currency(self.db, "XXX")
         self.assertEqual(data.get_currency(self.db), "TND")
+
+    def test_fixed_once_there_is_an_entry_or_a_repeat(self):
+        self.add(repeat=True)
+        with self.assertRaises(ValueError):
+            data.set_currency(self.db, "EUR")
+        data.delete(self.db, 1)  # the monthly repeat is still there
+        with self.assertRaises(ValueError):
+            data.set_currency(self.db, "EUR")
+        self.assertEqual(data.get_currency(self.db), "TND")
+
+    def test_can_change_again_after_a_reset(self):
+        self.add()
+        with tempfile.TemporaryDirectory() as folder:
+            data.reset(self.db, Path(folder) / "backup.db")
+        data.set_currency(self.db, "EUR")
+        self.add(amount="12.876")
+        self.assertEqual(data.get_entry(self.db, 1)[5], Decimal("12.88"))
 
 
 class OldLedgers(unittest.TestCase):

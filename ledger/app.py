@@ -8,7 +8,7 @@ from pathlib import Path
 from .calc import balance_on, category_totals, monthly_totals, rows_with_balance, up_to
 from .currency import CURRENCIES, money, plain
 from .data import (CAT_ICONS, CATEGORIES, DB_PATH, METHODS, connect, delete, get_currency, get_entry,
-                   get_repeats, parse_date, post_due, reset, save, set_currency, write_csv)
+                   get_repeats, is_empty, parse_date, post_due, reset, save, set_currency, write_csv)
 
 
 def run_app():
@@ -201,7 +201,7 @@ def run_app():
         search_var.set("")
         reset_form()
         refresh()
-        flash("Ledger reset. You're starting from zero.", GREEN)
+        flash("Ledger reset. You can choose another currency before your first entry.", GREEN)
 
     # packed from the right, search last, so a narrow window shortens the search box and nothing else
     ttk.Button(top, text="Export CSV", width=10, command=export_csv).pack(side="right")
@@ -212,13 +212,21 @@ def run_app():
     cur_box.pack(side="right")
 
     def pick_currency(_):
-        reset_form()  # an open edit still shows the old currency's decimals
-        set_currency(db, cur_box.get())
-        currency["code"] = cur_box.get()
+        try:
+            set_currency(db, cur_box.get())
+        except ValueError as e:
+            flash(str(e), RED)
+        currency["code"] = get_currency(db)
+        cur_box.set(currency["code"])
         cur_box.selection_clear()
         refresh()
 
+    def explain_lock(_):
+        if str(cur_box.cget("state")) == "disabled":
+            flash("The currency is fixed once you have entries. Reset the ledger to change it.", MUTED)
+
     cur_box.bind("<<ComboboxSelected>>", pick_currency)
+    cur_box.bind("<Button-1>", explain_lock)
     ttk.Label(top, text="Currency", foreground=MUTED, font=(FONT, 11)).pack(side="right", padx=(0, 4))
     search_entry = ttk.Entry(top, textvariable=search_var, width=24, style="Search.TEntry")
     ttk.Label(top, text="Search", foreground=MUTED, font=(FONT, 11)).pack(side="left", padx=(4, 4))
@@ -651,6 +659,7 @@ def run_app():
     def refresh(*_):
         if post_due(db):
             flash("Added this month's repeating entries", GREEN)
+        cur_box.configure(state="readonly" if is_empty(db) else "disabled")
         today_iso = dt.date.today().isoformat()
         mk = month_key()
         month_lbl.configure(text="All time" if mk == "All"
