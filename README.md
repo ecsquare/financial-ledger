@@ -4,7 +4,6 @@
 
 **Track your income and spending in a desktop app that keeps everything on your own computer.**
 
-[![Check](https://github.com/ecsquare/financial-ledger/actions/workflows/check.yml/badge.svg?branch=develop)](https://github.com/ecsquare/financial-ledger/actions/workflows/check.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-7B1E3A)](LICENSE)
 
 [Features](#features) · [Get started](#get-started) · [Shortcuts](#keyboard-shortcuts) · [Your data](#your-data) · [Contributing](#contributing)

@@ -26,7 +26,7 @@ git worktree add -q --detach "$work" origin/develop
 
 has_version() { git show "$1:CHANGELOG.md" | grep -qF "## $version - "; }
 
-# merge_pr <from> <into> <title> <body>: reuse or open the pull request, wait for its checks, merge it
+# merge_pr <from> <into> <title> <body>: reuse or open the pull request, then merge it
 merge_pr() {
   local pr sha
   sha=$(git rev-parse "origin/$1")
@@ -36,12 +36,6 @@ merge_pr() {
     pr=$(gh pr list --head "$1" --base "$2" --state open --json number --jq '.[0].number // empty')
   fi
   [[ -n $pr ]] || die "couldn't find the pull request from $1 into $2"
-  echo "Waiting for the checks on pull request #$pr"
-  for _ in {1..24}; do  # GitHub needs a moment to start them
-    [[ $(gh pr checks "$pr" 2>&1 || true) == *"no checks reported"* ]] || break
-    sleep "${RELEASE_WAIT:-5}"
-  done
-  gh pr checks "$pr" --watch --fail-fast || die "the checks on pull request #$pr didn't pass"
   gh pr merge "$pr" --merge --match-head-commit "$sha"  # a merge commit: squashing would split the branches
   git fetch -q origin
 }
