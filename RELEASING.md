@@ -36,8 +36,7 @@ The script:
    two branches drift apart.
 4. Tags `master` and publishes the release on GitHub.
 
-It waits for the checks on each pull request and stops if one fails. Fix the problem and run it
-again: finished steps are skipped.
+It stops if a test fails. Fix the problem and run it again: finished steps are skipped.
 
 ## Hotfixes
 
