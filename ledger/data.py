@@ -11,13 +11,13 @@ DB_PATH = Path(__file__).parent.parent / "ledger.db"  # the project folder
 CATEGORIES = [
     "Salary", "Other Income", "Housing / Rent", "Utilities", "Groceries", "Transport",
     "Dining Out", "Health", "Gym / Fitness", "Insurance", "Subscriptions", "Shopping", "Entertainment",
-    "Education", "Family Support", "Children", "Pets", "Travel", "Savings / Investments", "Other",
+    "Work", "Education", "Family Support", "Children", "Pets", "Travel", "Savings / Investments", "Other",
 ]
 CAT_ICONS = {
     "Salary": "💼", "Other Income": "🎁", "Housing / Rent": "🏠", "Utilities": "💡",
     "Groceries": "🛒", "Transport": "🚌", "Dining Out": "🍽️", "Health": "🩺", "Gym / Fitness": "💪", "Insurance": "🛡️",
     "Subscriptions": "🔁", "Shopping": "🛍️", "Entertainment": "🎬", "Education": "🎓",
-    "Family Support": "🤝", "Children": "🧸", "Pets": "🐾",
+    "Work": "💻", "Family Support": "🤝", "Children": "🧸", "Pets": "🐾",
     "Travel": "✈️", "Savings / Investments": "📈", "Other": "📦",
 }
 METHODS = ["Cash", "Debit card", "Credit card", "Bank transfer", "Direct debit", "Other"]

@@ -30,7 +30,7 @@ in the pictures are made up.
 ### Add and edit quickly
 
 - **One short form:** choose Expense or Income, type an amount and press Enter.
-- **Your own categories:** pick one of 20, or type a new one and it is offered next time.
+- **Your own categories:** pick one of 21, or type a new one and it is offered next time.
 - **Easy corrections:** click a row to edit or delete it. Deleting asks you to confirm first.
 
 ### Understand your spending

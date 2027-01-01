@@ -6,6 +6,6 @@
 - Monthly repeating entries.
 - Spending chart by category.
 - CSV export.
-- Categories for family support, children, pets and gym.
+- Categories for family support, children, pets, gym and work.
 - Reset: save everything to CSV, keep a backup, then start from zero.
 - Amounts hidden until you choose to show them.
