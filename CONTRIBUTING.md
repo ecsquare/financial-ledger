@@ -38,22 +38,36 @@ Don't push directly to `master` or `develop`. Open a pull request.
    git switch -c feature/my-change upstream/develop
    ```
 
-4. Make the change, then run the self-check:
+4. Make the change, then run the tests:
 
    ```sh
-   python3 ledger.py --test
+   python3 -m unittest -v
    ```
 
-   It uses an in-memory database, so your own ledger is not touched.
+   They use temporary databases, so your own ledger is not touched.
 
 5. Push your branch and open a pull request **into `develop`**.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `ledger/calc.py` | Day-based calculations: balances, totals and time series |
+| `ledger/currency.py` | Default currency, supported currencies, and reading and formatting amounts |
+| `ledger/data.py` | Database, repeats, CSV and reset |
+| `ledger/app.py` | The window |
+| `tests/` | One test file for each of `calc.py`, `currency.py` and `data.py` |
+
+Keep calculations in `calc.py` and storage in `data.py`, so they can be tested without a window.
+Totals and balances must only count entries dated up to today.
 
 ## Code guidelines
 
 - Use only the Python standard library. Discuss any new dependency in an issue first.
-- Store money as whole cents (`int`), never as floats.
+- Use `Decimal` for all money, never floats. Only the database holds whole thousandths; convert with
+  `to_db` and `from_db` in `currency.py`.
 - Pass values to SQL with `?` placeholders, never by building strings.
-- If you change how data is saved or calculated, add a case to `_self_check()` in `ledger.py`.
+- If you change how data is saved or calculated, add a test in `tests/`.
 - If you change the database tables, existing `ledger.db` files must keep working.
 - For user-visible changes, add a line under "Unreleased" in `CHANGELOG.md`.
 
